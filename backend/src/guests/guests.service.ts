@@ -1,41 +1,29 @@
-import {
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { DATABASE, type Database } from '../database/database.module';
 import { checkIns, guests, invitations } from '../database/schema';
-import { isPostgresUniqueViolation } from '../common/postgres-error';
-import { normalizeTanzanianPhone } from '../common/phone';
+import { qrFileNameForGuest } from '../common/qr-file-name';
+import { StorageService } from '../common/storage.service';
 import { CreateGuestDto, GuestQueryDto, UpdateGuestDto } from './guest.dto';
 
 @Injectable()
 export class GuestsService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  private readonly logger = new Logger(GuestsService.name);
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly storage: StorageService,
+  ) {}
   async create(dto: CreateGuestDto) {
-    try {
-      const [guest] = await this.db
-        .insert(guests)
-        .values({
-          fullName: dto.fullName.trim(),
-          phoneNumber: normalizeTanzanianPhone(dto.phoneNumber),
-        })
-        .returning();
-      return guest;
-    } catch (error: unknown) {
-      if (isPostgresUniqueViolation(error))
-        throw new ConflictException(
-          'A guest with this phone number already exists',
-        );
-      throw error;
-    }
+    const [guest] = await this.db
+      .insert(guests)
+      .values({ fullName: dto.fullName.trim() })
+      .returning();
+    return guest;
   }
   async list(query: GuestQueryDto) {
     const filters = query.search
       ? [
-          sql`(${guests.fullName} ILIKE ${`%${query.search}%`} OR ${guests.phoneNumber} ILIKE ${`%${query.search}%`})`,
+          sql`${guests.fullName} ILIKE ${`%${query.search}%`}`,
         ]
       : [];
     if (query.status === 'revoked')
@@ -48,7 +36,8 @@ export class GuestsService {
       .select({
         id: guests.id,
         fullName: guests.fullName,
-        phoneNumber: guests.phoneNumber,
+        gender: guests.gender,
+        who: guests.who,
         createdAt: guests.createdAt,
         invitationId: invitations.id,
         invitationStatus: invitations.status,
@@ -67,7 +56,7 @@ export class GuestsService {
       )
       .leftJoin(checkIns, eq(checkIns.invitationId, invitations.id))
       .where(filters.length ? and(...filters) : undefined)
-      .orderBy(guests.fullName);
+      .orderBy(desc(guests.createdAt), desc(guests.id));
     return rows.map((guest) => ({
       ...guest,
       qrDownloadUrl:
@@ -77,25 +66,18 @@ export class GuestsService {
     }));
   }
   async update(id: string, dto: UpdateGuestDto) {
-    try {
-      const [guest] = await this.db
-        .update(guests)
-        .set({
-          fullName: dto.fullName.trim(),
-          phoneNumber: normalizeTanzanianPhone(dto.phoneNumber),
-          updatedAt: new Date(),
-        })
-        .where(eq(guests.id, id))
-        .returning();
-      if (!guest) throw new NotFoundException('Guest not found');
-      return guest;
-    } catch (error: unknown) {
-      if (isPostgresUniqueViolation(error))
-        throw new ConflictException(
-          'A guest with this phone number already exists',
-        );
-      throw error;
-    }
+    const [guest] = await this.db
+      .update(guests)
+      .set({
+        fullName: dto.fullName.trim(),
+        gender: dto.gender,
+        who: dto.who.trim(),
+        updatedAt: new Date(),
+      })
+      .where(eq(guests.id, id))
+      .returning();
+    if (!guest) throw new NotFoundException('Guest not found');
+    return guest;
   }
   async find(id: string) {
     const [guest] = await this.db
@@ -104,5 +86,91 @@ export class GuestsService {
       .where(eq(guests.id, id));
     if (!guest) throw new NotFoundException('Guest not found');
     return guest;
+  }
+  async remove(id: string): Promise<{ status: 'DELETED' }> {
+    const deleted = await this.db.transaction(async (tx) => {
+      const [guest] = await tx
+        .select()
+        .from(guests)
+        .where(eq(guests.id, id));
+      if (!guest) throw new NotFoundException('Guest not found');
+      const guestInvitations = await tx
+        .select({ id: invitations.id, qrFileName: invitations.qrFileName })
+        .from(invitations)
+        .where(eq(invitations.guestId, id));
+      const invitationIds = guestInvitations.map((invitation) => invitation.id);
+      if (invitationIds.length)
+        await tx
+          .delete(checkIns)
+          .where(inArray(checkIns.invitationId, invitationIds));
+      await tx.delete(invitations).where(eq(invitations.guestId, id));
+      await tx.delete(guests).where(eq(guests.id, id));
+      return { guest, invitations: guestInvitations };
+    });
+
+    await Promise.all(
+      deleted.invitations.flatMap((invitation) => [
+        this.removeQrBestEffort(invitation.qrFileName),
+        this.removeCardBestEffort(
+          qrFileNameForGuest(deleted.guest.fullName, invitation.id),
+        ),
+      ]),
+    );
+    return { status: 'DELETED' };
+  }
+  async removeAll(): Promise<{
+    status: 'DELETED';
+    deletedGuests: number;
+    deletedInvitations: number;
+    deletedCheckIns: number;
+    deletedQrFiles: number;
+    deletedCards: number;
+  }> {
+    const deleted = await this.db.transaction(async (tx) => {
+      const deletedCheckIns = await tx
+        .delete(checkIns)
+        .returning({ id: checkIns.id });
+      const deletedInvitations = await tx
+        .delete(invitations)
+        .returning({ id: invitations.id });
+      const deletedGuests = await tx
+        .delete(guests)
+        .returning({ id: guests.id });
+      return {
+        deletedGuests: deletedGuests.length,
+        deletedInvitations: deletedInvitations.length,
+        deletedCheckIns: deletedCheckIns.length,
+      };
+    });
+    const [deletedQrFiles, deletedCards] = await Promise.all([
+      this.storage.removeAllQr(),
+      this.storage.removeAllInvitationCards(),
+    ]);
+    return {
+      status: 'DELETED',
+      ...deleted,
+      deletedQrFiles,
+      deletedCards,
+    };
+  }
+  private async removeQrBestEffort(fileName: string): Promise<void> {
+    try {
+      await this.storage.removeQr(fileName);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Could not remove QR file ${fileName}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+  }
+  private async removeCardBestEffort(fileName: string): Promise<void> {
+    try {
+      await this.storage.removeInvitationCard(fileName);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Could not remove invitation card ${fileName}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
   }
 }

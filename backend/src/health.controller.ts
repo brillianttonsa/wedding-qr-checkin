@@ -4,6 +4,7 @@ import { ApiTags } from '@nestjs/swagger';
 @ApiTags('health')
 @Controller('health')
 export class HealthController {
+  
   @Get()
   health(): { status: 'ok' } { return { status: 'ok' }; }
 }

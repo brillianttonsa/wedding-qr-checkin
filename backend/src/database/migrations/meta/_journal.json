@@ -22,6 +22,20 @@
       "when": 1795703291420,
       "tag": "0002_brown_brood",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796671247267,
+      "tag": "0003_yielding_squirrel_girl",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797140003936,
+      "tag": "0004_mean_ser_duncan",
+      "breakpoints": true
     }
   ]
 }

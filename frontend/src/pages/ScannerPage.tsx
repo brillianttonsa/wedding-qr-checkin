@@ -1,9 +1,10 @@
 import { BrowserQRCodeReader, type IScannerControls } from '@zxing/browser'
-import { AlertCircle, Camera, Check, CheckCircle2, CircleOff, QrCode, RotateCcw, ShieldCheck, UserRoundCheck, Wifi, WifiOff } from 'lucide-react'
+import { AlertCircle, Camera, Check, CheckCircle2, CircleOff, QrCode, RotateCcw, Search, ShieldCheck, UserRoundCheck, Wifi, WifiOff } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
-import type { ConfirmResult, VerifyResponse } from '../api/types'
+import type { ConfirmResult, Guest, VerifyResponse } from '../api/types'
 import { useAuth } from '../auth/useAuth'
 import { PageHeader } from '../components/PageHeader'
 
@@ -11,6 +12,7 @@ type ScanState = 'idle' | 'verifying' | 'valid' | 'rejected' | 'confirmed' | 'co
 
 export function ScannerPage() {
   const { token } = useAuth()
+  const queryClient = useQueryClient()
   const [searchParams] = useSearchParams()
   const [scanState, setScanState] = useState<ScanState>('idle')
   const [qrToken, setQrToken] = useState('')
@@ -20,6 +22,10 @@ export function ScannerPage() {
   const [message, setMessage] = useState('')
   const [scanning, setScanning] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
+  const [guestSearch, setGuestSearch] = useState('')
+  const [selectedGuest, setSelectedGuest] = useState<Guest | null>(null)
+  const [manualCheckInMessage, setManualCheckInMessage] = useState('')
+  const manualIdempotencyKey = useRef<string | null>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const controlsRef = useRef<IScannerControls | null>(null)
   const cameraGenerationRef = useRef(0)
@@ -27,6 +33,32 @@ export function ScannerPage() {
   const retryKeyRef = useRef<string | null>(null)
   const autoToken = searchParams.get('token') ?? ''
   const autoVerifyRef = useRef('')
+
+  const guestsQuery = useQuery({
+    queryKey: ['manual-check-in-guests', guestSearch],
+    queryFn: ({ signal }) => api.checkInGuests(token!, guestSearch.trim(), signal),
+    enabled: Boolean(token) && guestSearch.trim().length >= 2,
+  })
+  const manualCheckIn = useMutation({
+    mutationFn: ({ guest, idempotencyKey }: { guest: Guest; idempotencyKey: string }) =>
+      api.confirmGuest(token!, guest.id, idempotencyKey),
+    onSuccess: async (result) => {
+      await queryClient.invalidateQueries({ queryKey: ['guests'] })
+      await queryClient.invalidateQueries({ queryKey: ['statistics'] })
+      await queryClient.invalidateQueries({ queryKey: ['manual-check-in-guests'] })
+      if (result.status === 'CONFIRMED') {
+        setManualCheckInMessage(`${result.guestName} checked in successfully.`)
+        setSelectedGuest(null)
+        manualIdempotencyKey.current = null
+      } else {
+        setManualCheckInMessage(result.status === 'ALREADY_USED'
+          ? 'This guest has already been checked in.'
+          : result.status === 'REVOKED'
+            ? 'This guest’s invitation has been revoked and cannot be checked in.'
+            : 'No invitation was found for this guest.')
+      }
+    },
+  })
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine)
@@ -167,6 +199,21 @@ export function ScannerPage() {
     if (autoToken) window.history.replaceState({}, '', '/scanner')
   }
 
+  function chooseGuest(guest: Guest) {
+    if (guest.invitationStatus !== 'ACTIVE' || guest.checkedInAt) return
+    setSelectedGuest(guest)
+    setManualCheckInMessage('')
+    manualCheckIn.reset()
+    manualIdempotencyKey.current = null
+  }
+
+  function confirmGuestByName() {
+    if (!token || !selectedGuest || !online || manualCheckIn.isPending) return
+    setManualCheckInMessage('')
+    manualIdempotencyKey.current ??= crypto.randomUUID()
+    manualCheckIn.mutate({ guest: selectedGuest, idempotencyKey: manualIdempotencyKey.current })
+  }
+
   return (
     <div className="page-content scanner-page">
       <PageHeader eyebrow="GUEST ADMISSION" title="Check-in scanner" description="Verify each invitation, greet the guest, then confirm their entry." />
@@ -202,6 +249,49 @@ export function ScannerPage() {
           <VerificationPanel state={scanState} result={verification} confirmation={confirmation} message={message} online={online} onConfirm={confirmAdmission} onNext={resetScan} />
         </section>
       </div>
+      <section className="manual-check-in-card">
+        <div className="manual-check-in-heading">
+          <div><span className="eyebrow">ALTERNATIVE · SEARCH BY NAME</span><h2>Check in without scanning</h2></div>
+          <UserRoundCheck size={20} aria-hidden="true" />
+        </div>
+        <p>Search for the guest, select the correct person, then confirm their arrival.</p>
+        <label className="manual-form guest-search-form">
+          <span className="sr-only">Search guests by name</span>
+          <Search size={17} aria-hidden="true" />
+          <input value={guestSearch} onChange={(event) => { setGuestSearch(event.target.value); setSelectedGuest(null); setManualCheckInMessage(''); manualCheckIn.reset(); manualIdempotencyKey.current = null }} placeholder="Type at least 2 letters of their name" aria-label="Search guests by name" />
+        </label>
+        {guestSearch.trim().length < 2 ? <div className="manual-check-in-hint">Enter at least 2 letters to find an eligible guest.</div> : null}
+        {guestsQuery.isFetching ? <div className="manual-check-in-hint"><span className="spinner" /> Searching guests…</div> : null}
+        {guestsQuery.error ? <div className="alert alert-error page-alert" role="alert">{guestsQuery.error instanceof ApiError ? guestsQuery.error.message : 'Could not search guests.'}</div> : null}
+        {guestSearch.trim().length >= 2 && !guestsQuery.isFetching && !guestsQuery.error && !guestsQuery.data?.length
+          ? <div className="manual-check-in-hint">No guests found who are still awaiting check-in.</div>
+          : null}
+        {guestsQuery.data?.length ? (
+          <div className="manual-guest-results" role="listbox" aria-label="Guests available for check-in">
+            {guestsQuery.data.map((guest) => {
+              const eligible = guest.invitationStatus === 'ACTIVE' && !guest.checkedInAt
+              return (
+                <button key={guest.id} className={`manual-guest-option${selectedGuest?.id === guest.id ? ' selected' : ''}`} type="button" role="option" aria-selected={selectedGuest?.id === guest.id} onClick={() => chooseGuest(guest)} disabled={!eligible}>
+                  <span className="guest-avatar">{guest.fullName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span>
+                  <span className="manual-guest-name">{guest.fullName}<small>{eligible ? 'Ready to check in' : guest.invitationStatus === 'REVOKED' ? 'Invitation revoked' : 'No active invitation'}</small></span>
+                  {eligible ? <Check size={17} aria-hidden="true" /> : null}
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
+        {selectedGuest ? (
+          <div className="manual-check-in-confirm">
+            <span>Confirming arrival for <strong>{selectedGuest.fullName}</strong></span>
+            <button className="button button-primary" type="button" onClick={confirmGuestByName} disabled={!online || manualCheckIn.isPending}>
+              <Check size={17} />{manualCheckIn.isPending ? 'Checking in…' : 'Confirm check-in'}
+            </button>
+          </div>
+        ) : null}
+        {!online ? <div className="alert alert-error page-alert" role="alert">You’re offline. Manual check-in is unavailable.</div> : null}
+        {manualCheckInMessage ? <div className={`alert ${manualCheckInMessage.endsWith('successfully.') ? 'alert-success' : 'alert-error'} page-alert`} role="status">{manualCheckInMessage}</div> : null}
+        {manualCheckIn.error ? <div className="alert alert-error page-alert" role="alert">{manualCheckIn.error instanceof ApiError ? manualCheckIn.error.message : 'Could not check in this guest. You can retry safely.'}<button className="text-button" type="button" onClick={confirmGuestByName} disabled={!online || manualCheckIn.isPending}>Retry</button></div> : null}
+      </section>
       <div className="scanner-reminder"><ShieldCheck size={17} /><span>Verification alone does not admit a guest. Confirm entry only after checking who is at the door.</span></div>
     </div>
   )

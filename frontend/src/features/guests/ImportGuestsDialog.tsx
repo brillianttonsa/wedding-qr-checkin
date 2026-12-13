@@ -1,7 +1,7 @@
 import { FileSpreadsheet, Upload } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError, api } from '../../api/client'
+import { ApiError, api, saveBlob } from '../../api/client'
 import type { ImportResult } from '../../api/types'
 import { useAuth } from '../../auth/useAuth'
 import { Modal } from '../../components/Modal'
@@ -23,6 +23,17 @@ export function ImportGuestsDialog({ onClose }: { onClose: () => void }) {
       await queryClient.invalidateQueries({ queryKey: ['statistics'] })
     },
   })
+  const downloadMutation = useMutation({
+    mutationFn: async () => {
+      if (!token) throw new ApiError('Your session expired. Please sign in again.', 401)
+      if (!result?.successful.length) throw new ApiError('There are no successful imports to download.', 400)
+      return api.downloadImportedInvitations(
+        token,
+        result.successful.map(({ invitation }) => invitation.id),
+      )
+    },
+    onSuccess: (blob) => saveBlob(blob, 'imported-guest-invitations.zip'),
+  })
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -30,7 +41,7 @@ export function ImportGuestsDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Modal title={result ? 'Import summary' : 'Import guest list'} description={result ? 'Review the rows that were imported.' : 'Upload a CSV or Excel file with full_name and phone_number columns.'} onClose={onClose} wide>
+    <Modal title={result ? 'Import summary' : 'Import guest list'} description={result ? 'Review the rows that were imported.' : 'Upload a CSV or Excel file with full_name, gender, and who columns.'} onClose={onClose} wide>
       {result ? (
         <div className="modal-form">
           <div className="import-summary">
@@ -41,7 +52,13 @@ export function ImportGuestsDialog({ onClose }: { onClose: () => void }) {
             <strong>Rows not imported</strong>
             <ul>{result.failed.map((item) => <li key={`${item.row}-${item.error}`}><b>Row {item.row}</b> {item.error}</li>)}</ul>
           </div> : <div className="alert alert-success">All rows were imported successfully.</div>}
-          <div className="modal-actions"><button className="button button-primary" type="button" onClick={onClose}>Done</button></div>
+          {downloadMutation.error ? <div className="alert alert-error" role="alert">{downloadMutation.error instanceof ApiError ? downloadMutation.error.message : 'Could not download the imported invitations.'}</div> : null}
+          <div className="modal-actions">
+            <button className="button button-secondary" type="button" onClick={onClose}>Done</button>
+            <button className="button button-primary" type="button" onClick={() => downloadMutation.mutate()} disabled={!result.successful.length || downloadMutation.isPending}>
+              <Upload size={16} />{downloadMutation.isPending ? 'Preparing ZIP…' : 'Download imported QR codes & cards'}
+            </button>
+          </div>
         </div>
       ) : (
         <form className="form-stack modal-form" onSubmit={submit}>
@@ -51,7 +68,7 @@ export function ImportGuestsDialog({ onClose }: { onClose: () => void }) {
             <span>CSV or XLSX · maximum 2 MB · up to 1,000 rows</span>
             <input type="file" accept=".csv,.xlsx" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
           </label>
-          <div className="import-template"><b>Expected columns</b><code>full_name, phone_number</code><span>Example: Ahmed Mohamed, 0712345678</span></div>
+          <div className="import-template"><b>Required columns</b><code>full_name · gender · who</code><span>Example: Ahmed Mohamed · M · Bride’s family. Gender must be M or F.</span></div>
           {mutation.error ? <div className="alert alert-error" role="alert">{mutation.error instanceof ApiError ? mutation.error.message : 'The guest list could not be imported.'}</div> : null}
           <div className="modal-actions">
             <button className="button button-secondary" type="button" onClick={onClose}>Cancel</button>

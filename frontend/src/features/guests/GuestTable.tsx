@@ -1,4 +1,4 @@
-import { Download, Edit3, FileImage, KeyRound, QrCode, RefreshCw, ShieldOff } from 'lucide-react'
+import { Download, Edit3, FileImage, KeyRound, QrCode, RefreshCw, ShieldOff, Trash2 } from 'lucide-react'
 import type { Guest } from '../../api/types'
 import { StatusPill } from '../../components/StatusPill'
 
@@ -9,6 +9,7 @@ export type GuestAction =
   | { type: 'issue'; guest: Guest }
   | { type: 'reissue'; guest: Guest }
   | { type: 'revoke'; guest: Guest }
+  | { type: 'delete'; guest: Guest }
 
 export function GuestTable({
   guests,
@@ -29,13 +30,14 @@ export function GuestTable({
   return (
     <div className="table-scroll">
       <table className="guest-table">
-        <thead><tr><th>GUEST</th><th>PHONE</th><th>INVITATION</th><th>ADMISSION</th><th>CHECK-IN TIME</th><th className="actions-heading">ACTIONS</th></tr></thead>
+        <thead><tr><th>GUEST</th><th>GENDER</th><th>WHO</th><th>INVITATION</th><th>ADMISSION</th><th>CHECK-IN TIME</th><th className="actions-heading">ACTIONS</th></tr></thead>
         <tbody>
           {guests.map((guest) => {
             const checkedIn = Boolean(guest.checkedInAt)
             return <tr key={guest.id}>
               <td><div className="guest-name-cell"><span className="guest-avatar">{guest.fullName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}</span><strong>{guest.fullName}</strong></div></td>
-              <td className="phone-cell">{guest.phoneNumber}</td>
+              <td>{guest.gender ?? '—'}</td>
+              <td className="guest-who-cell" title={guest.who ?? 'Not set'}>{guest.who ?? '—'}</td>
               <td><StatusPill status={guest.invitationStatus} /></td>
               <td><span className={`admission-state${checkedIn ? ' admitted' : ''}`}><i />{checkedIn ? 'Admitted' : 'Not arrived'}</span></td>
               <td className="time-cell">{guest.checkedInAt ? new Date(guest.checkedInAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</td>
@@ -49,6 +51,7 @@ export function GuestTable({
                   <button className="icon-button" title="Reissue invitation" aria-label={`Reissue invitation for ${guest.fullName}`} onClick={() => onAction({ type: 'reissue', guest })}><RefreshCw size={16} /></button>
                   <button className="icon-button icon-danger" title="Revoke invitation" aria-label={`Revoke invitation for ${guest.fullName}`} onClick={() => onAction({ type: 'revoke', guest })}><ShieldOff size={16} /></button>
                 </> : null}
+                <button className="icon-button icon-danger" title="Delete guest" aria-label={`Delete ${guest.fullName}`} onClick={() => onAction({ type: 'delete', guest })}><Trash2 size={16} /></button>
               </div></td>
             </tr>
           })}

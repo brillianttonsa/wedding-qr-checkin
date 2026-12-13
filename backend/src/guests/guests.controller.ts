@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -42,5 +43,11 @@ export class GuestsController {
     @Body() dto: UpdateGuestDto,
   ) {
     return this.guests.update(id, dto);
+  }
+  @Delete() removeAll() {
+    return this.guests.removeAll();
+  }
+  @Delete(':id') remove(@Param('id', ParseUUIDPipe) id: string) {
+    return this.guests.remove(id);
   }
 }

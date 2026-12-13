@@ -1,9 +1,10 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { DATABASE, type Database } from '../database/database.module';
 import { checkIns, guests, invitations } from '../database/schema';
 import { InvitationsService } from '../invitations/invitations.service';
 import { isPostgresUniqueViolation } from '../common/postgres-error';
+import type { CheckInGuestSearchDto } from './check-in.dto';
 
 export type Verification =
   | { status: 'VALID'; invitationId: string; guestName: string }
@@ -15,6 +16,47 @@ export class CheckInsService {
     @Inject(DATABASE) private readonly db: Database,
     private readonly invitationService: InvitationsService,
   ) {}
+  async searchGuests(search: CheckInGuestSearchDto['search']) {
+    const rows = await this.db
+      .select({
+        id: guests.id,
+        fullName: guests.fullName,
+        gender: guests.gender,
+        who: guests.who,
+        createdAt: guests.createdAt,
+        invitationId: invitations.id,
+        invitationStatus: invitations.status,
+        checkedInAt: checkIns.checkedInAt,
+      })
+      .from(guests)
+      .leftJoin(
+        invitations,
+        sql`${invitations.id} = (
+          SELECT latest.id
+          FROM invitations AS latest
+          WHERE latest.guest_id = ${guests.id}
+          ORDER BY latest.created_at DESC, latest.id DESC
+          LIMIT 1
+        )`,
+      )
+      .leftJoin(checkIns, eq(checkIns.invitationId, invitations.id))
+      .where(
+        and(
+          sql`${guests.fullName} ILIKE ${`%${search.trim()}%`}`,
+          sql`${checkIns.id} IS NULL`,
+        ),
+      )
+      .orderBy(guests.fullName)
+      .limit(50);
+    return rows.map((guest) => ({
+      ...guest,
+      qrDownloadUrl:
+        guest.invitationId && guest.invitationStatus === 'ACTIVE'
+          ? `/api/invitations/${guest.invitationId}/qr`
+          : null,
+    }));
+  }
+
   async verify(token: string): Promise<Verification> {
     const tokenHash = this.invitationService.hashToken(token);
     const [record] = await this.db
@@ -46,6 +88,41 @@ export class CheckInsService {
     | { status: 'INVALID' | 'REVOKED' | 'ALREADY_USED' }
   > {
     const tokenHash = this.invitationService.hashToken(token);
+    const [invitation] = await this.db
+      .select({ id: invitations.id })
+      .from(invitations)
+      .where(eq(invitations.tokenHash, tokenHash));
+    if (!invitation) return { status: 'INVALID' };
+    return this.recordAdmission(invitation.id, guardId, idempotencyKey);
+  }
+
+  async confirmGuest(
+    guestId: string,
+    guardId: string,
+    idempotencyKey: string,
+  ): Promise<
+    | { status: 'CONFIRMED'; guestName: string; checkedInAt: Date }
+    | { status: 'INVALID' | 'REVOKED' | 'ALREADY_USED' }
+  > {
+    const [invitation] = await this.db
+      .select({ id: invitations.id })
+      .from(invitations)
+      .innerJoin(guests, eq(guests.id, invitations.guestId))
+      .where(eq(guests.id, guestId))
+      .orderBy(desc(invitations.createdAt), desc(invitations.id))
+      .limit(1);
+    if (!invitation) return { status: 'INVALID' };
+    return this.recordAdmission(invitation.id, guardId, idempotencyKey);
+  }
+
+  private async recordAdmission(
+    invitationId: string,
+    guardId: string,
+    idempotencyKey: string,
+  ): Promise<
+    | { status: 'CONFIRMED'; guestName: string; checkedInAt: Date }
+    | { status: 'INVALID' | 'REVOKED' | 'ALREADY_USED' }
+  > {
     try {
       return await this.db.transaction(async (tx) => {
         const [invitation] = await tx
@@ -56,7 +133,7 @@ export class CheckInsService {
           })
           .from(invitations)
           .innerJoin(guests, eq(guests.id, invitations.guestId))
-          .where(eq(invitations.tokenHash, tokenHash));
+          .where(eq(invitations.id, invitationId));
         if (!invitation) return { status: 'INVALID' as const };
         await tx.execute(
           sql`SELECT 1 FROM invitations WHERE id = ${invitation.id} FOR UPDATE`,

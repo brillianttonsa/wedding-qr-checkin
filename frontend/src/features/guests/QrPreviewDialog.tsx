@@ -68,7 +68,7 @@ export function QrPreviewDialog({
       <div className="qr-result">
         <div className="qr-artwork">{previewUrl ? <img src={previewUrl} alt={`QR invitation for ${issued.guest.fullName}`} /> : error ? <QrCode size={48} /> : <span className="spinner" />}</div>
         <strong className="qr-file-name">{issued.invitation.qrFileName}</strong>
-        <p>Download or print this image. The QR contains a private invitation token—not the guest's name or phone number.</p>
+        <p>Download or print this image. The QR contains only a private invitation token—not the guest's name.</p>
         {error ? <div className="alert alert-error" role="alert">{error}</div> : null}
         <div className="modal-actions">
           <button className="button button-secondary" type="button" onClick={onClose}>Close</button>

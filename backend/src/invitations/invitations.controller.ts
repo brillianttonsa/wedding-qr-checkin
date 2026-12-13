@@ -1,8 +1,9 @@
 import {
-  BadRequestException,
   Body,
+  BadRequestException,
   ConflictException,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -22,12 +23,11 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../auth/user-role';
-import { normalizeTanzanianPhone } from '../common/phone';
 import {
   InvitationsService,
   type IssuedInvitation,
 } from './invitations.service';
-import { RegisterGuestDto, ReissueInvitationDto } from './invitation.dto';
+import { ExportInvitationsDto, RegisterGuestDto, ReissueInvitationDto } from './invitation.dto';
 
 type UploadedGuestFile = { originalname: string; buffer: Buffer };
 
@@ -35,6 +35,14 @@ function cellToString(value: unknown): string {
   if (typeof value === 'string') return value.trim();
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return '';
+}
+
+function rowValue(row: Record<string, unknown>, name: string): unknown {
+  const key = Object.keys(row).find(
+    (header) =>
+      header.trim().toLowerCase().replace(/\s+/g, '_') === name,
+  );
+  return key ? row[key] : undefined;
 }
 
 @ApiTags('invitations')
@@ -81,6 +89,32 @@ export class InvitationsController {
   @Get('qr/all') async allQr(@Res() response: Response): Promise<void> {
     const files = await this.invitations.allQrFiles();
     response.attachment('wedding-qr-codes.zip').type('zip');
+    await this.sendZip(response, files);
+  }
+  @Get('card/all') async allCards(@Res() response: Response): Promise<void> {
+    const files = await this.invitations.allCardFiles();
+    response.attachment('wedding-invitation-cards.zip').type('zip');
+    await this.sendZip(response, files);
+  }
+  @Delete('qr/all') deleteAllQr() {
+    return this.invitations.deleteAllQr();
+  }
+  @Post('import/archive')
+  async exportImportedInvitations(
+    @Body() dto: ExportInvitationsDto,
+    @Res() response: Response,
+  ): Promise<void> {
+    const files = await this.invitations.filesForInvitations(dto.invitationIds);
+    response.attachment('imported-guest-invitations.zip').type('zip');
+    await this.sendZip(response, files);
+  }
+  @Delete('card/all') deleteAllCards() {
+    return this.invitations.deleteAllCards();
+  }
+  private async sendZip(
+    response: Response,
+    files: Array<{ fileName: string; content: Buffer }>,
+  ): Promise<void> {
     const { ZipArchive } = await import('archiver');
     const archive = new ZipArchive({ zlib: { level: 9 } });
     archive.on('error', (error) => response.destroy(error));
@@ -109,12 +143,12 @@ export class InvitationsController {
       );
     const successful: IssuedInvitation[] = [];
     const failed: Array<{ row: number; error: string }> = [];
-    const seen = new Set<string>();
     for (const [index, row] of rows.entries()) {
       try {
         const dto = plainToInstance(RegisterGuestDto, {
-          fullName: cellToString(row.full_name ?? row.fullName),
-          phoneNumber: cellToString(row.phone_number ?? row.phoneNumber),
+          fullName: cellToString(rowValue(row, 'full_name') ?? rowValue(row, 'fullname')),
+          gender: cellToString(rowValue(row, 'gender')).toUpperCase(),
+          who: cellToString(rowValue(row, 'who')),
         });
         const validationErrors = validateSync(dto, {
           whitelist: true,
@@ -126,11 +160,7 @@ export class InvitationsController {
           );
           throw new BadRequestException(messages);
         }
-        const normalizedPhone = normalizeTanzanianPhone(dto.phoneNumber);
-        if (seen.has(normalizedPhone))
-          throw new BadRequestException('Duplicate phone number in upload');
         successful.push(await this.invitations.register(dto));
-        seen.add(normalizedPhone);
       } catch (error: unknown) {
         if (
           !(error instanceof BadRequestException) &&
@@ -167,13 +197,15 @@ export class InvitationsController {
     if (!rows.length)
       throw new BadRequestException('The uploaded file contains no guest rows');
     const first = rows[0];
-    if (
-      !('full_name' in first || 'fullName' in first) ||
-      !('phone_number' in first || 'phoneNumber' in first)
-    )
-      throw new BadRequestException(
-        'File must contain full_name and phone_number columns',
-      );
+    const headers = Object.keys(first).map((header) =>
+      header.trim().toLowerCase().replace(/\s+/g, '_'),
+    );
+    if (!headers.includes('full_name') && !headers.includes('fullname'))
+      throw new BadRequestException('File must contain a full_name column');
+    if (!headers.includes('gender'))
+      throw new BadRequestException('File must contain a gender column (M or F)');
+    if (!headers.includes('who'))
+      throw new BadRequestException('File must contain a who column');
     return rows;
   }
 }

@@ -14,7 +14,8 @@ export interface LoginResponse {
 export interface Guest {
   id: string
   fullName: string
-  phoneNumber: string
+  gender: 'M' | 'F' | null
+  who: string | null
   createdAt: string
   invitationId: string | null
   invitationStatus: 'ACTIVE' | 'REVOKED' | null
@@ -23,7 +24,7 @@ export interface Guest {
 }
 
 export interface IssuedInvitation {
-  guest: Pick<Guest, 'id' | 'fullName' | 'phoneNumber'>
+  guest: Pick<Guest, 'id' | 'fullName'>
   invitation: { id: string; qrFileName: string }
   qrDownloadUrl: string
 }
@@ -33,6 +34,8 @@ export interface DashboardStatistics {
   admitted: number
   notAdmitted: number
   revoked: number
+  maleGuests: number
+  femaleGuests: number
 }
 
 export interface VerificationResult {

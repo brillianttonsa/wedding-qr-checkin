@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { mkdir, unlink } from 'node:fs/promises';
+import { mkdir, readdir, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 @Injectable()
@@ -34,6 +34,22 @@ export class StorageService implements OnModuleInit {
   }
   async removeInvitationCard(fileName: string): Promise<void> {
     await this.removeFile(this.invitationCardPath(fileName));
+  }
+  async removeAllQr(): Promise<number> {
+    return this.removeAllPngFiles(join(this.root, 'qr-codes'));
+  }
+  async removeAllInvitationCards(): Promise<number> {
+    return this.removeAllPngFiles(join(this.root, 'invitation-cards'));
+  }
+  private async removeAllPngFiles(directory: string): Promise<number> {
+    const entries = await readdir(directory, { withFileTypes: true });
+    const files = entries.filter(
+      (entry) => entry.isFile() && /\.png$/i.test(entry.name),
+    );
+    await Promise.all(
+      files.map((entry) => this.removeFile(join(directory, entry.name))),
+    );
+    return files.length;
   }
   private async removeFile(filePath: string): Promise<void> {
     try {

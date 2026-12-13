@@ -11,7 +11,7 @@ const NAME_MIN_SIZE = 0.03;
 
 const QR_CENTER_X = 0.5;
 const QR_TOP_Y = 0.756;
-const QR_SIZE = 0.15;
+const QR_SIZE = 0.2;
 const QR_PADDING = 0.0102;
 const QR_BACKGROUND = '#ffffff';
 const NAME_COLOR = '#3e548a';
@@ -48,7 +48,7 @@ export async function makeCard(
   const ctx = canvas.getContext('2d');
   ctx.drawImage(template, 0, 0);
 
-  const displayName = fullName.trim().replace(/\s+/g, ' ');
+  let displayName = fullName.trim().replace(/\s+/g, ' ');
   const startX = NAME_START_X * width;
   const maxWidth = (NAME_MAX_RIGHT_X - NAME_START_X) * width;
   let fontSize = Math.round(NAME_SIZE * width);
@@ -60,7 +60,14 @@ export async function makeCard(
     ctx.font = `${fontSize}px cursive`;
   }
   if (ctx.measureText(displayName).width > maxWidth) {
-    throw new Error('Guest name is too long to fit on the invitation card');
+    const ellipsis = '…';
+    const characters = Array.from(displayName);
+    while (
+      characters.length &&
+      ctx.measureText(`${characters.join('')}${ellipsis}`).width > maxWidth
+    )
+      characters.pop();
+    displayName = `${characters.join('')}${ellipsis}`;
   }
 
   ctx.fillStyle = NAME_COLOR;

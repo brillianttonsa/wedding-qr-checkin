@@ -1,98 +1,108 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Wedding QR Check-in API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+NestJS REST API for individual wedding guest invitations, QR downloads, guard admission, and attendance statistics. PostgreSQL is the source of truth; QR PNGs are kept in configurable filesystem storage.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Local setup
 
-## Description
+Run commands from `backend/`:
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
-
-```bash
-$ npm install
+```powershell
+npm ci
 ```
 
-## Compile and run the project
+Set these variables in `backend/.env` or in the process environment. Keep real credentials out of source control.
 
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+```dotenv
+POSTGRES_URL=postgresql://user:password@localhost:5432/wedding
+JWT_SECRET=replace-with-at-least-32-random-characters
+CORS_ORIGIN=http://localhost:5173
+QR_BASE_URL=http://localhost:5173/check-in
+STORAGE_DIR=./storage
+PORT=3000
+JWT_EXPIRES_IN=8h
+THROTTLE_TTL_MS=60000
+THROTTLE_LIMIT=30
+SEED_ADMIN_PASSWORD=replace-with-a-strong-password
+SEED_GUARD_1_PASSWORD=replace-with-a-strong-password
+SEED_GUARD_2_PASSWORD=replace-with-a-strong-password
 ```
 
-## Run tests
+`QR_BASE_URL` is where a scanned QR sends the browser; it should be the frontend's check-in route. Use an HTTPS URL in production. The three seed passwords are required only when running the seed command.
 
-```bash
-# unit tests
-$ npm run test
+Apply migrations and create the initial administrator and two guard accounts:
 
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+```powershell
+npm run db:migrate
+npm run db:seed
 ```
 
-## Deployment
+The seed command hashes passwords with Argon2 and does not overwrite existing accounts. To change an account password later, use a dedicated credential-management process rather than rerunning the seed.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+Start the API:
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+```powershell
+npm run start:dev
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Swagger is available at `http://localhost:3000/api/docs`; health is available at `GET /api/health`.
 
-## Resources
+## API outline
 
-Check out a few resources that may come in handy when working with NestJS:
+- `POST /api/auth/login` — obtain a short-lived bearer token; login is rate-limited.
+- `GET /api/auth/me` — return the authenticated principal.
+- `POST /api/guests` or `POST /api/invitations/register` — equivalent routes; create an individual guest and issue a QR invitation.
+- `GET /api/guests` — search/filter the guest list; includes gender and Who details, an active invitation's ID, and QR download URL; admin only, newest guests first.
+- `DELETE /api/guests` — delete all guests, invitations, check-in records, and stored QR/card PNGs; admin only. Login accounts are preserved.
+- `PATCH /api/guests/:id` — update guest details; admin only.
+- `POST /api/invitations/import` — import CSV/XLSX rows with `full_name`; admin only.
+- `POST /api/invitations/import/archive` — download QR images and generated invitation cards for selected successful import IDs as one ZIP; admin only.
+- `GET /api/invitations/:id/qr` and `GET /api/invitations/qr/all` — download active QR PNGs individually or as a ZIP; admin only.
+- `DELETE /api/invitations/qr/all` — remove every invitation and associated check-in record, and delete stored QR PNGs; admin only. Download the QR ZIP before calling this if an archive is needed.
+- `GET /api/invitations/:id/card` — generate, store, and download the guest's invitation card using the active project QR; admin only.
+- `GET /api/invitations/card/all` — download all active invitation cards as a ZIP; admin only.
+- `DELETE /api/invitations/card/all` — delete stored invitation-card PNGs without changing guest, invitation, or check-in records; admin only.
+- `POST /api/invitations/guest/:guestId/issue` — issue a QR for an existing guest who has no active invitation.
+- `POST /api/invitations/guest/:guestId/reissue` — revoke the prior credential and issue a replacement; requires a reason.
+- `POST /api/invitations/guest/:guestId/revoke` — revoke an active invitation; requires a reason.
+- `POST /api/check-ins/verify` — check a scanned token without admitting the guest; guard or admin.
+- `POST /api/check-ins/confirm` — atomically record an admission; guard or admin.
+- `GET /api/check-ins/guests?search=<name>` — search up to 50 guests awaiting check-in by name; guard or admin.
+- `POST /api/check-ins/guest/:guestId/confirm` — atomically check in a selected guest by name without scanning; guard or admin, requires an active invitation and an idempotency UUID.
+- `GET /api/dashboard/statistics` — attendance counts; admin only.
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+Send `Authorization: Bearer <accessToken>` for protected endpoints. Guard accounts can access verification, guest name search for admission, and admission only. A successful confirmation requires an idempotency UUID; the database also enforces one check-in per invitation.
 
-## Support
+Guest registration and spreadsheet imports require `full_name`, `gender` (`M` or `F`), and `who` columns. The Who field is a free-text group/source label. Existing guests can be updated with these fields in the edit form; existing records keep their current values until edited. After import, use the import summary's download button to save a ZIP containing only the newly imported guests' QR codes and cards.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+## Manual guest-to-check-in test
 
-## Stay in touch
+1. Log in using `POST /api/auth/login`, then use the returned `accessToken` as a Bearer token.
+2. Register with either `POST /api/guests` **or** `POST /api/invitations/register` (not both). A successful response contains `guest`, `invitation.id`, and `qrDownloadUrl`.
+3. Fetch the PNG using `GET /api/invitations/:id/qr`, substituting `invitation.id` from the response. The endpoint returns an `image/png` file; it does not embed the image in the registration JSON. New filenames include a sanitized guest name and a unique invitation suffix, such as `Ahmed_Mohamed_<invitation-id>.png`. With `STORAGE_DIR=./storage` and the API started from `backend/`, new files are stored under `backend/storage/qr-codes/`. Existing files keep their stored names, but their API downloads use the guest's name.
+4. Scan the downloaded PNG to read its opaque `token`, then call `POST /api/check-ins/verify` with `{"token":"<token>"}`. A valid invitation returns `status: "VALID"` and the guest's name; verification does not check the guest in.
+5. After visually confirming the guest, call `POST /api/check-ins/confirm` with `{"token":"<token>","idempotencyKey":"<new-uuid>"}`. A successful admission returns `status: "CONFIRMED"`.
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+To issue an invitation for an existing guest, use `GET /api/guests`; if its `qrDownloadUrl` is null, use `POST /api/invitations/guest/:guestId/issue`. If the guest already has an active invitation, use its QR URL from the guest list instead of issuing another one.
 
-## License
+The other invitation routes support specific admin tasks: `import` registers a spreadsheet, `qr/all` downloads all active QR images, `reissue` replaces a lost/compromised invitation, and `revoke` disables an invitation without replacement. Reissue and revoke require a reason and are not allowed after check-in.
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+## Storage and deployment
+
+The storage service creates `qr-codes/`, `invitation-cards/`, and `templates/` under `STORAGE_DIR`. Place the blank card template at `templates/card_template.png`. QR files are not served as public static assets; downloads go through authenticated API routes. The database stores token hashes, never plaintext QR tokens. Downloading a card uses the guest's active QR PNG as-is, writes the composed image to `invitation-cards/`, and returns it as an authenticated download. Reissuing or revoking an invitation removes its stored card, if one was generated.
+
+Render's default filesystem is ephemeral. Configure a persistent disk and point `STORAGE_DIR` at its mount path if QR images must survive restarts or deployments. PostgreSQL remains authoritative for guest and admission data.
+
+To generate a card from the command line, pass the registered guest name and an existing QR PNG filename from `qr-codes/`:
+
+```powershell
+npx ts-node src/make-card.ts "Ahmed Mohamed" "Ahmed_Mohamed_<invitation-id>.png"
+```
+
+The script uses `templates/card_template.png` and saves the result under `invitation-cards/`. In the admin frontend, use the card icon in a guest's row or choose **Download card** after registering or reissuing an invitation.
+
+## Validation
+
+```powershell
+npm run build
+npm test -- --runInBand
+```

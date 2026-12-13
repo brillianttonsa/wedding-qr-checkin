@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 function trimName(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -13,11 +13,17 @@ export class CreateGuestDto {
   @MinLength(2)
   @MaxLength(160)
   fullName!: string;
-  @ApiProperty({ example: '0712345678' })
+
+  @ApiProperty({ enum: ['M', 'F'], example: 'M' })
+  @IsIn(['M', 'F'])
+  gender!: 'M' | 'F';
+
+  @ApiProperty({ example: 'Bride’s family' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  @MinLength(9)
-  @MaxLength(32)
-  phoneNumber!: string;
+  @MinLength(1)
+  @MaxLength(160)
+  who!: string;
 }
 export class UpdateGuestDto extends CreateGuestDto {}
 export class GuestQueryDto {

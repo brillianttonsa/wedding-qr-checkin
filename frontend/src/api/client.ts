@@ -11,7 +11,7 @@ import type {
 
 // const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 // const API_BASE = 'http://localhost:3000/api'
-const API_BASE = 'https://racks-lodge-pixels-womens.trycloudflare.com/api'
+const API_BASE = 'https://hotel-guidelines-feedback-greatest.trycloudflare.com/api'
 export class ApiError extends Error {
   readonly status: number
 
@@ -88,7 +88,7 @@ export const api = {
   statistics: (token: string) =>
     request<DashboardStatistics>('/dashboard/statistics', {}, token),
 
-  registerGuest: (token: string, input: { fullName: string; phoneNumber: string }) =>
+  registerGuest: (token: string, input: { fullName: string; gender: 'M' | 'F'; who: string }) =>
     request<IssuedInvitation>(
       '/guests',
       { method: 'POST', body: JSON.stringify(input) },
@@ -98,13 +98,30 @@ export const api = {
   updateGuest: (
     token: string,
     guestId: string,
-    input: { fullName: string; phoneNumber: string },
+    input: { fullName: string; gender: 'M' | 'F'; who: string },
   ) =>
     request<Guest>(
       `/guests/${guestId}`,
       { method: 'PATCH', body: JSON.stringify(input) },
       token,
     ),
+
+  deleteGuest: (token: string, guestId: string) =>
+    request<{ status: 'DELETED' }>(
+      `/guests/${guestId}`,
+      { method: 'DELETE' },
+      token,
+    ),
+
+  resetGuestData: (token: string) =>
+    request<{
+      status: 'DELETED'
+      deletedGuests: number
+      deletedInvitations: number
+      deletedCheckIns: number
+      deletedQrFiles: number
+      deletedCards: number
+    }>('/guests', { method: 'DELETE' }, token),
 
   issueInvitation: (token: string, guestId: string) =>
     request<IssuedInvitation>(
@@ -153,6 +170,25 @@ export const api = {
       },
       token,
     ),
+
+  confirmGuest: (token: string, guestId: string, idempotencyKey: string) =>
+    request<ConfirmResult>(
+      `/check-ins/guest/${guestId}/confirm`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ idempotencyKey }),
+      },
+      token,
+    ),
+
+  checkInGuests: (
+    token: string,
+    search: string,
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({ search })
+    return request<Guest[]>(`/check-ins/guests?${params.toString()}`, { signal }, token)
+  },
 
   downloadQr: async (token: string, invitationId: string) => {
     const response = await fetch(`${API_BASE}/invitations/${invitationId}/qr`, {
@@ -212,6 +248,67 @@ export const api = {
     }
     return response.blob()
   },
+
+  downloadAllCards: async (token: string) => {
+    const response = await fetch(`${API_BASE}/invitations/card/all`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/zip' },
+    }).catch(() => {
+      throw new ApiError('Cannot reach the API. Check that the backend is running.', 0)
+    })
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null)
+      const message =
+        typeof body === 'object' && body !== null && 'error' in body
+          ? readErrorMessage(body.error)
+          : `Invitation-card archive download failed (${response.status})`
+      throw new ApiError(message, response.status)
+    }
+    return response.blob()
+  },
+
+  downloadImportedInvitations: async (
+    token: string,
+    invitationIds: string[],
+  ) => {
+    let response: Response
+    try {
+      response = await fetch(`${API_BASE}/invitations/import/archive`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/zip',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ invitationIds }),
+      })
+    } catch {
+      throw new ApiError('Cannot reach the API. Check that the backend is running.', 0)
+    }
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null)
+      const message =
+        typeof body === 'object' && body !== null && 'error' in body
+          ? readErrorMessage(body.error)
+          : `Invitation archive download failed (${response.status})`
+      throw new ApiError(message, response.status)
+    }
+    return response.blob()
+  },
+
+  deleteAllQr: (token: string) =>
+    request<{
+      status: 'DELETED'
+      deletedInvitations: number
+      deletedCheckIns: number
+      deletedQrFiles: number
+    }>('/invitations/qr/all', { method: 'DELETE' }, token),
+
+  deleteAllCards: (token: string) =>
+    request<{ status: 'DELETED'; deletedCards: number }>(
+      '/invitations/card/all',
+      { method: 'DELETE' },
+      token,
+    ),
 }
 
 function filenameFromHeader(header: string | null): string {

@@ -9,11 +9,10 @@ import {
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import QRCode from 'qrcode';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { ConfigService } from '@nestjs/config';
 import { DATABASE, type Database } from '../database/database.module';
 import { checkIns, guests, invitations } from '../database/schema';
-import { normalizeTanzanianPhone } from '../common/phone';
 import { isPostgresUniqueViolation } from '../common/postgres-error';
 import { qrFileNameForGuest } from '../common/qr-file-name';
 import { StorageService } from '../common/storage.service';
@@ -21,7 +20,7 @@ import { makeCard } from '../make-card';
 import { RegisterGuestDto } from './invitation.dto';
 
 export type IssuedInvitation = {
-  guest: { id: string; fullName: string; phoneNumber: string };
+  guest: { id: string; fullName: string };
   invitation: { id: string; qrFileName: string };
   qrDownloadUrl: string;
 };
@@ -38,7 +37,8 @@ export class InvitationsService {
     const guest = {
       id: randomUUID(),
       fullName: dto.fullName.trim(),
-      phoneNumber: normalizeTanzanianPhone(dto.phoneNumber),
+      gender: dto.gender,
+      who: dto.who.trim(),
     };
     return this.createGuestAndInvitation(guest);
   }
@@ -165,6 +165,107 @@ export class InvitationsService {
       })),
     );
   }
+  async allCardFiles(): Promise<Array<{ fileName: string; content: Buffer }>> {
+    const issued = await this.db
+      .select({
+        id: invitations.id,
+        fullName: guests.fullName,
+        storedFileName: invitations.qrFileName,
+      })
+      .from(invitations)
+      .innerJoin(guests, eq(guests.id, invitations.guestId))
+      .where(eq(invitations.status, 'ACTIVE'));
+    const templatePng = await readFile(
+      this.storage.templatePath('card_template.png'),
+    );
+    return Promise.all(
+      issued.map(async (invitation) => {
+        const fileName = qrFileNameForGuest(invitation.fullName, invitation.id);
+        const content = await makeCard(
+          invitation.fullName,
+          templatePng,
+          await readFile(this.storage.qrPath(invitation.storedFileName)),
+        );
+        await writeFile(this.storage.invitationCardPath(fileName), content);
+        return { fileName, content };
+      }),
+    );
+  }
+  async filesForInvitations(
+    invitationIds: string[],
+  ): Promise<Array<{ fileName: string; content: Buffer }>> {
+    const issued = await this.db
+      .select({
+        id: invitations.id,
+        fullName: guests.fullName,
+        storedFileName: invitations.qrFileName,
+        status: invitations.status,
+      })
+      .from(invitations)
+      .innerJoin(guests, eq(guests.id, invitations.guestId))
+      .where(inArray(invitations.id, invitationIds));
+    if (
+      issued.length !== invitationIds.length ||
+      issued.some((invitation) => invitation.status !== 'ACTIVE')
+    )
+      throw new BadRequestException(
+        'One or more selected invitations are no longer active',
+      );
+
+    const templatePng = await readFile(
+      this.storage.templatePath('card_template.png'),
+    );
+    const files = await Promise.all(
+      issued.map(async (invitation) => {
+        const fileName = qrFileNameForGuest(
+          invitation.fullName,
+          invitation.id,
+        );
+        const qrPng = await readFile(
+          this.storage.qrPath(invitation.storedFileName),
+        );
+        const cardPng = await makeCard(
+          invitation.fullName,
+          templatePng,
+          qrPng,
+        );
+        await writeFile(this.storage.invitationCardPath(fileName), cardPng);
+        return [
+          { fileName: `qr/${fileName}`, content: qrPng },
+          { fileName: `cards/${fileName}`, content: cardPng },
+        ];
+      }),
+    );
+    return files.flat();
+  }
+  async deleteAllQr(): Promise<{
+    status: 'DELETED';
+    deletedInvitations: number;
+    deletedCheckIns: number;
+    deletedQrFiles: number;
+  }> {
+    const deleted = await this.db.transaction(async (tx) => {
+      const deletedCheckIns = await tx
+        .delete(checkIns)
+        .returning({ id: checkIns.id });
+      const deletedInvitations = await tx
+        .delete(invitations)
+        .returning({ id: invitations.id });
+      return {
+        deletedInvitations: deletedInvitations.length,
+        deletedCheckIns: deletedCheckIns.length,
+      };
+    });
+    const deletedQrFiles = await this.storage.removeAllQr();
+    return { status: 'DELETED', ...deleted, deletedQrFiles };
+  }
+  async deleteAllCards(): Promise<{
+    status: 'DELETED';
+    deletedCards: number;
+  }> {
+    const deletedCards = await this.storage.removeAllInvitationCards();
+    return { status: 'DELETED', deletedCards };
+  }
   async cardFile(
     invitationId: string,
   ): Promise<{ fileName: string; content: Buffer }> {
@@ -191,7 +292,12 @@ export class InvitationsService {
     return { fileName, content };
   }
   private async createGuestAndInvitation(
-    guest: { id: string; fullName: string; phoneNumber: string },
+    guest: {
+      id: string;
+      fullName: string;
+      gender?: string | null;
+      who?: string | null;
+    },
     createGuest = true,
     revokeInvitationId?: string,
     revokeReason?: string,
@@ -254,9 +360,7 @@ export class InvitationsService {
       await this.removeQrBestEffort(qrFileName);
       if (isPostgresUniqueViolation(error))
         throw new ConflictException(
-          createGuest
-            ? 'A guest with this phone number already exists. Use the existing guest ID to retrieve or issue their invitation.'
-            : 'Guest already has an active invitation',
+          'Guest already has an active invitation',
         );
       throw error;
     }
