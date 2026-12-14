@@ -11,7 +11,7 @@ import type {
 
 // const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 // const API_BASE = 'http://localhost:3000/api'
-const API_BASE = 'https://hotel-guidelines-feedback-greatest.trycloudflare.com/api'
+const API_BASE = 'https://opinions-recommends-saved-faster.trycloudflare.com/api'
 export class ApiError extends Error {
   readonly status: number
 
