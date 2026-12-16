@@ -11,7 +11,7 @@ import type {
 
 // const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 // const API_BASE = 'http://localhost:3000/api'
-const API_BASE = 'https://bv1s1qlj-3000.eun1.devtunnels.ms/api'
+const API_BASE = 'https://fiftieth-croon-expediter.ngrok-free.dev/api'
 export class ApiError extends Error {
   readonly status: number
 
