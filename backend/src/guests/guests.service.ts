@@ -1,10 +1,20 @@
-import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { DATABASE, type Database } from '../database/database.module';
 import { checkIns, guests, invitations } from '../database/schema';
 import { qrFileNameForGuest } from '../common/qr-file-name';
 import { StorageService } from '../common/storage.service';
 import { CreateGuestDto, GuestQueryDto, UpdateGuestDto } from './guest.dto';
+
+function normalizeGuestName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
 
 @Injectable()
 export class GuestsService {
@@ -32,12 +42,16 @@ export class GuestsService {
       filters.push(sql`${checkIns.id} IS NOT NULL`);
     if (query.status === 'not-checked-in')
       filters.push(sql`${checkIns.id} IS NULL`);
+    if (query.who) filters.push(eq(guests.who, query.who));
+    if (query.cardSent === 'sent') filters.push(eq(guests.cardSent, true));
+    if (query.cardSent === 'not-sent') filters.push(eq(guests.cardSent, false));
     const rows = await this.db
       .select({
         id: guests.id,
         fullName: guests.fullName,
         gender: guests.gender,
         who: guests.who,
+        cardSent: guests.cardSent,
         createdAt: guests.createdAt,
         invitationId: invitations.id,
         invitationStatus: invitations.status,
@@ -65,7 +79,28 @@ export class GuestsService {
           : null,
     }));
   }
+  async whoCategories(): Promise<string[]> {
+    const rows = await this.db
+      .selectDistinct({ who: guests.who })
+      .from(guests)
+      .where(isNotNull(guests.who))
+      .orderBy(guests.who);
+    return rows.flatMap((row) => (row.who ? [row.who] : []));
+  }
   async update(id: string, dto: UpdateGuestDto) {
+    const normalizedName = normalizeGuestName(dto.fullName);
+    const [duplicate] = await this.db
+      .select({ id: guests.id })
+      .from(guests)
+      .where(
+        and(
+          sql`lower(regexp_replace(btrim(${guests.fullName}), '[[:space:]]+', ' ', 'g')) = ${normalizedName}`,
+          sql`${guests.id} <> ${id}`,
+        ),
+      )
+      .limit(1);
+    if (duplicate)
+      throw new ConflictException('A guest with this name already exists');
     const [guest] = await this.db
       .update(guests)
       .set({
@@ -74,6 +109,15 @@ export class GuestsService {
         who: dto.who.trim(),
         updatedAt: new Date(),
       })
+      .where(eq(guests.id, id))
+      .returning();
+    if (!guest) throw new NotFoundException('Guest not found');
+    return guest;
+  }
+  async updateCardSent(id: string, cardSent: boolean) {
+    const [guest] = await this.db
+      .update(guests)
+      .set({ cardSent, updatedAt: new Date() })
       .where(eq(guests.id, id))
       .returning();
     if (!guest) throw new NotFoundException('Guest not found');

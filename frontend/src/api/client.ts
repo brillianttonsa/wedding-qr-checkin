@@ -11,7 +11,7 @@ import type {
 
 // const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 // const API_BASE = 'http://localhost:3000/api'
-const API_BASE = 'https://opinions-recommends-saved-faster.trycloudflare.com/api'
+const API_BASE = 'https://bv1s1qlj-3000.eun1.devtunnels.ms/api'
 export class ApiError extends Error {
   readonly status: number
 
@@ -75,18 +75,60 @@ export const api = {
 
   guests: (
     token: string,
-    filters: { search?: string; status?: string },
+    filters: { search?: string; status?: string; who?: string; cardSent?: 'sent' | 'not-sent' },
     signal?: AbortSignal,
   ) => {
     const params = new URLSearchParams()
     if (filters.search) params.set('search', filters.search)
     if (filters.status && filters.status !== 'all') params.set('status', filters.status)
+    if (filters.who) params.set('who', filters.who)
+    if (filters.cardSent) params.set('cardSent', filters.cardSent)
     const query = params.size ? `?${params.toString()}` : ''
     return request<Guest[]>(`/guests${query}`, { signal }, token)
   },
 
   statistics: (token: string) =>
     request<DashboardStatistics>('/dashboard/statistics', {}, token),
+
+  guestWhoCategories: (token: string) =>
+    request<string[]>('/guests/who-categories', {}, token),
+
+  updateCardSent: (token: string, guestId: string, cardSent: boolean) =>
+    request<Guest>(
+      `/guests/${guestId}/card-sent`,
+      { method: 'PATCH', body: JSON.stringify({ cardSent }) },
+      token,
+    ),
+
+  downloadCardsForWho: async (
+    token: string,
+    who: string,
+    notSentOnly = false,
+  ) => {
+    let response: Response
+    try {
+      response = await fetch(`${API_BASE}/invitations/group-cards`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/zip',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ who, notSentOnly }),
+      })
+    } catch {
+      throw new ApiError('Cannot reach the API. Check that the backend is running.', 0)
+    }
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null)
+      const message =
+        typeof body === 'object' && body !== null && 'error' in body
+          ? readErrorMessage(body.error)
+          : `Group card download failed (${response.status})`
+      throw new ApiError(message, response.status)
+    }
+    return response.blob()
+  },
 
   registerGuest: (token: string, input: { fullName: string; gender: 'M' | 'F'; who: string }) =>
     request<IssuedInvitation>(

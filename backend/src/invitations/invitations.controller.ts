@@ -27,7 +27,12 @@ import {
   InvitationsService,
   type IssuedInvitation,
 } from './invitations.service';
-import { ExportInvitationsDto, RegisterGuestDto, ReissueInvitationDto } from './invitation.dto';
+import {
+  ExportGroupCardsDto,
+  ExportInvitationsDto,
+  RegisterGuestDto,
+  ReissueInvitationDto,
+} from './invitation.dto';
 
 type UploadedGuestFile = { originalname: string; buffer: Buffer };
 
@@ -108,9 +113,26 @@ export class InvitationsController {
     response.attachment('imported-guest-invitations.zip').type('zip');
     await this.sendZip(response, files);
   }
+  @Post('group-cards')
+  async exportGroupCards(
+    @Body() dto: ExportGroupCardsDto,
+    @Res() response: Response,
+  ): Promise<void> {
+    const files = await this.invitations.cardFilesForWho(
+      dto.who,
+      dto.uncheckedOnly ?? false,
+    );
+    response
+      .attachment(
+        `invitation-cards-${safeArchiveName(dto.who)}${dto.uncheckedOnly ? '-not-arrived' : ''}.zip`,
+      )
+      .type('zip');
+    await this.sendZip(response, files);
+  }
   @Delete('card/all') deleteAllCards() {
     return this.invitations.deleteAllCards();
   }
+
   private async sendZip(
     response: Response,
     files: Array<{ fileName: string; content: Buffer }>,
@@ -143,6 +165,7 @@ export class InvitationsController {
       );
     const successful: IssuedInvitation[] = [];
     const failed: Array<{ row: number; error: string }> = [];
+    const importedNames = new Set<string>();
     for (const [index, row] of rows.entries()) {
       try {
         const dto = plainToInstance(RegisterGuestDto, {
@@ -160,6 +183,15 @@ export class InvitationsController {
           );
           throw new BadRequestException(messages);
         }
+        const normalizedName = dto.fullName
+          .trim()
+          .replace(/\s+/g, ' ')
+          .toLowerCase();
+        if (importedNames.has(normalizedName))
+          throw new ConflictException(
+            'A guest with this name is duplicated in the uploaded file',
+          );
+        importedNames.add(normalizedName);
         successful.push(await this.invitations.register(dto));
       } catch (error: unknown) {
         if (
@@ -179,6 +211,7 @@ export class InvitationsController {
         failed.push({ row: index + 2, error: message });
       }
     }
+
     return { successful, failed };
   }
   private readRows(file: UploadedGuestFile): Array<Record<string, unknown>> {
@@ -208,4 +241,15 @@ export class InvitationsController {
       throw new BadRequestException('File must contain a who column');
     return rows;
   }
+}
+
+function safeArchiveName(value: string): string {
+  return (
+    value
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase() || 'group'
+  );
 }

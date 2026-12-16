@@ -16,6 +16,7 @@ export interface Guest {
   fullName: string
   gender: 'M' | 'F' | null
   who: string | null
+  cardSent: boolean
   createdAt: string
   invitationId: string | null
   invitationStatus: 'ACTIVE' | 'REVOKED' | null
@@ -36,6 +37,15 @@ export interface DashboardStatistics {
   revoked: number
   maleGuests: number
   femaleGuests: number
+  byWho: Array<{
+    who: string | null
+    totalGuests: number
+    admitted: number
+    notAdmitted: number
+    maleGuests: number
+    femaleGuests: number
+    cardsSent: number
+  }>
 }
 
 export interface VerificationResult {

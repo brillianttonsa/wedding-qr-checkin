@@ -34,6 +34,7 @@ export function GuestFormDialog({
     onSuccess: async (issued) => {
       await queryClient.invalidateQueries({ queryKey: ['guests'] })
       await queryClient.invalidateQueries({ queryKey: ['statistics'] })
+      await queryClient.invalidateQueries({ queryKey: ['guest-who-categories'] })
       if (issued) onIssued(issued)
       else onClose()
     },

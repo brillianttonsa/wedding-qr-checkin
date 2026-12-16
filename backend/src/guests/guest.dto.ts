@@ -1,6 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 function trimName(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -26,6 +33,13 @@ export class CreateGuestDto {
   who!: string;
 }
 export class UpdateGuestDto extends CreateGuestDto {}
+
+export class UpdateCardSentDto {
+  @ApiProperty()
+  @IsBoolean()
+  cardSent!: boolean;
+}
+
 export class GuestQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -38,4 +52,15 @@ export class GuestQueryDto {
   @IsOptional()
   @IsString()
   status?: 'all' | 'checked-in' | 'not-checked-in' | 'revoked';
+
+  @ApiPropertyOptional({ maxLength: 160 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  who?: string;
+
+  @ApiPropertyOptional({ enum: ['sent', 'not-sent'] })
+  @IsOptional()
+  @IsIn(['sent', 'not-sent'])
+  cardSent?: 'sent' | 'not-sent';
 }

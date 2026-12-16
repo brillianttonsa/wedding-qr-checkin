@@ -15,6 +15,7 @@ export function DeleteGuestDialog({ guest, onClose }: { guest: Guest; onClose: (
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['guests'] })
       await queryClient.invalidateQueries({ queryKey: ['statistics'] })
+      await queryClient.invalidateQueries({ queryKey: ['guest-who-categories'] })
       onClose()
     },
   })

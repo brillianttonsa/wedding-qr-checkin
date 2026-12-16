@@ -15,7 +15,12 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../auth/user-role';
-import { CreateGuestDto, GuestQueryDto, UpdateGuestDto } from './guest.dto';
+import {
+  CreateGuestDto,
+  GuestQueryDto,
+  UpdateCardSentDto,
+  UpdateGuestDto,
+} from './guest.dto';
 import { GuestsService } from './guests.service';
 import { InvitationsService } from '../invitations/invitations.service';
 
@@ -32,6 +37,9 @@ export class GuestsController {
   @Post() create(@Body() dto: CreateGuestDto) {
     return this.invitations.register(dto);
   }
+  @Get('who-categories') whoCategories() {
+    return this.guests.whoCategories();
+  }
   @Get() list(@Query() query: GuestQueryDto) {
     return this.guests.list(query);
   }
@@ -43,6 +51,12 @@ export class GuestsController {
     @Body() dto: UpdateGuestDto,
   ) {
     return this.guests.update(id, dto);
+  }
+  @Patch(':id/card-sent') updateCardSent(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateCardSentDto,
+  ) {
+    return this.guests.updateCardSent(id, dto.cardSent);
   }
   @Delete() removeAll() {
     return this.guests.removeAll();

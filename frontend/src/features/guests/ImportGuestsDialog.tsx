@@ -21,6 +21,7 @@ export function ImportGuestsDialog({ onClose }: { onClose: () => void }) {
       setResult(data)
       await queryClient.invalidateQueries({ queryKey: ['guests'] })
       await queryClient.invalidateQueries({ queryKey: ['statistics'] })
+      await queryClient.invalidateQueries({ queryKey: ['guest-who-categories'] })
     },
   })
   const downloadMutation = useMutation({

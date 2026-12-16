@@ -21,13 +21,14 @@ STORAGE_DIR=./storage
 PORT=3000
 JWT_EXPIRES_IN=8h
 THROTTLE_TTL_MS=60000
-THROTTLE_LIMIT=30
+THROTTLE_LIMIT=600
 SEED_ADMIN_PASSWORD=replace-with-a-strong-password
 SEED_GUARD_1_PASSWORD=replace-with-a-strong-password
 SEED_GUARD_2_PASSWORD=replace-with-a-strong-password
 ```
 
 `QR_BASE_URL` is where a scanned QR sends the browser; it should be the frontend's check-in route. Use an HTTPS URL in production. The three seed passwords are required only when running the seed command.
+The API allows 600 requests per minute by default to support busy guest check-in and admin use. Set `THROTTLE_LIMIT` to a higher value in the deployment environment if needed; login remains separately limited to 5 attempts per minute.
 
 Apply migrations and create the initial administrator and two guard accounts:
 
@@ -52,10 +53,12 @@ Swagger is available at `http://localhost:3000/api/docs`; health is available at
 - `GET /api/auth/me` — return the authenticated principal.
 - `POST /api/guests` or `POST /api/invitations/register` — equivalent routes; create an individual guest and issue a QR invitation.
 - `GET /api/guests` — search/filter the guest list; includes gender and Who details, an active invitation's ID, and QR download URL; admin only, newest guests first.
+- `PATCH /api/guests/:id/card-sent` — save whether the guest's invitation card has been sent; admin only.
 - `DELETE /api/guests` — delete all guests, invitations, check-in records, and stored QR/card PNGs; admin only. Login accounts are preserved.
 - `PATCH /api/guests/:id` — update guest details; admin only.
 - `POST /api/invitations/import` — import CSV/XLSX rows with `full_name`; admin only.
 - `POST /api/invitations/import/archive` — download QR images and generated invitation cards for selected successful import IDs as one ZIP; admin only.
+- `POST /api/invitations/group-cards` — download invitation cards for a Who group; set `uncheckedOnly: true` to include only guests without a check-in; admin only.
 - `GET /api/invitations/:id/qr` and `GET /api/invitations/qr/all` — download active QR PNGs individually or as a ZIP; admin only.
 - `DELETE /api/invitations/qr/all` — remove every invitation and associated check-in record, and delete stored QR PNGs; admin only. Download the QR ZIP before calling this if an archive is needed.
 - `GET /api/invitations/:id/card` — generate, store, and download the guest's invitation card using the active project QR; admin only.
@@ -72,7 +75,7 @@ Swagger is available at `http://localhost:3000/api/docs`; health is available at
 
 Send `Authorization: Bearer <accessToken>` for protected endpoints. Guard accounts can access verification, guest name search for admission, and admission only. A successful confirmation requires an idempotency UUID; the database also enforces one check-in per invitation.
 
-Guest registration and spreadsheet imports require `full_name`, `gender` (`M` or `F`), and `who` columns. The Who field is a free-text group/source label. Existing guests can be updated with these fields in the edit form; existing records keep their current values until edited. After import, use the import summary's download button to save a ZIP containing only the newly imported guests' QR codes and cards.
+Guest registration and spreadsheet imports require `full_name`, `gender` (`M` or `F`), and `who` columns. Guest names are deduplicated case-insensitively with repeated whitespace normalized; duplicate rows in one import are reported and skipped. The Who field is a free-text group/source label, and its guest-list filter updates as labels are added. Existing guests can be updated with these fields in the edit form; existing records keep their current values until edited. After import, use the import summary's download button to save a ZIP containing only the newly imported guests' QR codes and cards.
 
 ## Manual guest-to-check-in test
 

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDownToLine, CalendarDays, Check, Clock3, FileImage, Plus, Search, ShieldAlert, Trash2, Upload } from 'lucide-react'
+import { ArrowDownToLine, CalendarDays, Check, Clock3, Download, FileImage, Plus, Search, ShieldAlert, Trash2, Upload } from 'lucide-react'
 import { api, ApiError, saveBlob } from '../api/client'
 import type { Guest, IssuedInvitation } from '../api/types'
 import { useAuth } from '../auth/useAuth'
@@ -12,6 +12,7 @@ import { ImportGuestsDialog } from '../features/guests/ImportGuestsDialog'
 import { InvitationReasonDialog } from '../features/guests/InvitationReasonDialog'
 import { QrPreviewDialog } from '../features/guests/QrPreviewDialog'
 import { Modal } from '../components/Modal'
+import invitationMessageTemplate from '../features/guests/invitation-message.txt?raw'
 
 const filters = [
   { value: 'all', label: 'All guests' },
@@ -25,6 +26,8 @@ export function AdminPage() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
+  const [whoFilter, setWhoFilter] = useState('')
+  const [cardSentFilter, setCardSentFilter] = useState<'all' | 'sent' | 'not-sent'>('all')
   const [dialog, setDialog] = useState<'register' | 'import' | null>(null)
   const [editingGuest, setEditingGuest] = useState<Guest | null>(null)
   const [deletingGuest, setDeletingGuest] = useState<Guest | null>(null)
@@ -35,10 +38,22 @@ export function AdminPage() {
   const [bulkDeleteSuccess, setBulkDeleteSuccess] = useState('')
   const [resetOpen, setResetOpen] = useState(false)
   const [error, setError] = useState('')
+  const [actionNotice, setActionNotice] = useState('')
 
   const guestsQuery = useQuery({
-    queryKey: ['guests', search, filter],
-    queryFn: ({ signal }) => api.guests(token!, { search, status: filter }, signal),
+    queryKey: ['guests', search, filter, whoFilter, cardSentFilter],
+    queryFn: ({ signal }) => api.guests(token!, {
+      search,
+      status: filter,
+      who: whoFilter,
+      cardSent: cardSentFilter === 'all' ? undefined : cardSentFilter,
+    }, signal),
+    enabled: Boolean(token),
+    refetchInterval: 15_000,
+  })
+  const whoCategoriesQuery = useQuery({
+    queryKey: ['guest-who-categories'],
+    queryFn: () => api.guestWhoCategories(token!),
     enabled: Boolean(token),
     refetchInterval: 15_000,
   })
@@ -47,6 +62,28 @@ export function AdminPage() {
     queryFn: () => api.statistics(token!),
     enabled: Boolean(token),
     refetchInterval: 15_000,
+  })
+  const groupCardsDownload = useMutation({
+    mutationFn: async ({ who, notSentOnly }: { who: string; notSentOnly: boolean }) => {
+      if (!token) throw new ApiError('Your session expired. Please sign in again.', 401)
+      return api.downloadCardsForWho(token, who, notSentOnly)
+    },
+    onSuccess: (blob, { who, notSentOnly }) => {
+      const safeWho = who.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'group'
+      saveBlob(blob, `invitation-cards-${safeWho}${notSentOnly ? '-not-sent' : ''}.zip`)
+    },
+  })
+  const cardSentUpdate = useMutation({
+    mutationFn: async ({ guest, cardSent }: { guest: Guest; cardSent: boolean }) => {
+      if (!token) throw new ApiError('Your session expired. Please sign in again.', 401)
+      return api.updateCardSent(token, guest.id, cardSent)
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['guests'] }),
+        queryClient.invalidateQueries({ queryKey: ['statistics'] }),
+      ])
+    },
   })
   const pageError = guestsQuery.error ?? statsQuery.error
 
@@ -82,6 +119,7 @@ export function AdminPage() {
       setBulkDeleteKind(null)
       await queryClient.invalidateQueries({ queryKey: ['guests'] })
       await queryClient.invalidateQueries({ queryKey: ['statistics'] })
+      await queryClient.invalidateQueries({ queryKey: ['guest-who-categories'] })
       setBulkDeleteSuccess(kind === 'qr'
         ? 'QR archive downloaded. All invitation codes and check-in history were deleted.'
         : 'Invitation-card archive downloaded. All stored card images were deleted.')
@@ -96,6 +134,7 @@ export function AdminPage() {
       setResetOpen(false)
       await queryClient.invalidateQueries({ queryKey: ['guests'] })
       await queryClient.invalidateQueries({ queryKey: ['statistics'] })
+      await queryClient.invalidateQueries({ queryKey: ['guest-who-categories'] })
       setBulkDeleteSuccess(
         `Reset complete: ${result.deletedGuests} guests, ${result.deletedInvitations} invitations, ${result.deletedCheckIns} check-ins, ${result.deletedQrFiles} QR files, and ${result.deletedCards} cards deleted. Login accounts were kept.`,
       )
@@ -104,6 +143,7 @@ export function AdminPage() {
 
   async function onGuestAction(action: GuestAction) {
     setError('')
+    setActionNotice('')
     try {
       if (!token) throw new ApiError('Your session expired. Please sign in again.', 401)
       switch (action.type) {
@@ -120,6 +160,18 @@ export function AdminPage() {
           if (!action.guest.invitationId) return
           const { blob, fileName } = await api.downloadCard(token, action.guest.invitationId)
           saveBlob(blob, fileName)
+          break
+        }
+        case 'card-sent':
+          cardSentUpdate.mutate({ guest: action.guest, cardSent: action.cardSent })
+          break
+        case 'copy-message': {
+          if (!navigator.clipboard?.writeText)
+            throw new ApiError('Clipboard access is unavailable. Use a secure browser connection and try again.', 0)
+          await navigator.clipboard.writeText(
+            invitationMessageTemplate.replace('{{name}}', action.guest.fullName),
+          )
+          setActionNotice(`Invitation message for ${action.guest.fullName} copied.`)
           break
         }
         case 'issue': {
@@ -165,6 +217,52 @@ export function AdminPage() {
         <StatCard label="F guests" value={stats?.femaleGuests} icon={<span>F</span>} tone="rose" />
       </section>
 
+      <section className="who-statistics-panel" aria-labelledby="who-statistics-title">
+        <div className="who-statistics-heading">
+          <div>
+            <h2 id="who-statistics-title">Guest statistics by Who</h2>
+            <p>Preview the size, gender balance, and arrival status for each group.</p>
+          </div>
+        </div>
+        {groupCardsDownload.error ? <div className="alert alert-error page-alert" role="alert">{groupCardsDownload.error instanceof ApiError ? groupCardsDownload.error.message : 'Could not download invitation cards for this group.'}</div> : null}
+        {statsQuery.isLoading ? (
+          <div className="who-statistics-empty"><span className="spinner" /> Loading group statistics…</div>
+        ) : stats?.byWho.length ? (
+          <div className="who-statistics-scroll">
+            <table className="who-statistics-table">
+              <thead><tr><th>WHO</th><th>TOTAL</th><th>M</th><th>F</th><th>CHECKED IN</th><th>CARDS SENT</th><th>NOT ARRIVED</th><th>DOWNLOAD</th></tr></thead>
+              <tbody>
+                {stats.byWho.map((group) => (
+                  <tr key={group.who ?? 'unassigned'}>
+                    <td>{group.who
+                      ? <button className="who-stat-link" type="button" onClick={() => setWhoFilter(group.who!)}>{group.who}</button>
+                      : <span className="who-unassigned">Unassigned</span>}</td>
+                    <td>{group.totalGuests}</td>
+                    <td>{group.maleGuests}</td>
+                    <td>{group.femaleGuests}</td>
+                    <td>{group.admitted}/{group.totalGuests}</td>
+                    <td>{group.cardsSent}/{group.totalGuests}</td>
+                    <td>{group.notAdmitted}</td>
+                    <td>{group.who ? (
+                      <div className="group-download-actions">
+                        <button className="button button-secondary button-small" type="button" onClick={() => groupCardsDownload.mutate({ who: group.who!, notSentOnly: false })} disabled={groupCardsDownload.isPending}>
+                          <Download size={14} />{groupCardsDownload.isPending && groupCardsDownload.variables?.who === group.who && !groupCardsDownload.variables.notSentOnly ? 'Preparing…' : 'Cards'}
+                        </button>
+                        <button className="icon-button" type="button" title={`Download cards for ${group.totalGuests - group.cardsSent} guests whose cards are not marked sent`} aria-label={`Download cards not marked sent in ${group.who}`} onClick={() => groupCardsDownload.mutate({ who: group.who!, notSentOnly: true })} disabled={group.cardsSent >= group.totalGuests || groupCardsDownload.isPending}>
+                          <Download size={16} />
+                        </button>
+                      </div>
+                    ) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="who-statistics-empty">No guest statistics to show yet.</div>
+        )}
+      </section>
+
       <section className="guest-panel">
         <div className="panel-heading">
           <div><h2>Guest list</h2><p>Search your list and manage each invitation.</p></div>
@@ -188,8 +286,28 @@ export function AdminPage() {
           <div className="filter-tabs" role="group" aria-label="Filter guests">
             {filters.map((item) => <button key={item.value} type="button" className={filter === item.value ? 'filter-tab selected' : 'filter-tab'} onClick={() => setFilter(item.value)}>{item.label}</button>)}
           </div>
+          <label className="who-filter">
+            <span>Who</span>
+            <select value={whoFilter} onChange={(event) => setWhoFilter(event.target.value)} aria-label="Filter guests by Who">
+              <option value="">All groups</option>
+              {(whoCategoriesQuery.data ?? []).map((category) => <option key={category} value={category}>{category}</option>)}
+            </select>
+          </label>
+          <label className="who-filter">
+            <span>Card</span>
+            <select value={cardSentFilter} onChange={(event) => {
+              const value = event.target.value
+              setCardSentFilter(value === 'sent' || value === 'not-sent' ? value : 'all')
+            }} aria-label="Filter guests by card sent status">
+              <option value="all">All cards</option>
+              <option value="sent">Sent</option>
+              <option value="not-sent">Not sent</option>
+            </select>
+          </label>
         </div>
         {bulkDeleteSuccess ? <div className="alert alert-success page-alert" role="status">{bulkDeleteSuccess}</div> : null}
+        {actionNotice ? <div className="alert alert-success page-alert" role="status">{actionNotice}</div> : null}
+        {cardSentUpdate.error ? <div className="alert alert-error page-alert" role="alert">{cardSentUpdate.error instanceof ApiError ? cardSentUpdate.error.message : 'Could not update card delivery status.'}</div> : null}
         {error || downloadAll.error || downloadAllCards.error ? <div className="alert alert-error page-alert" role="alert">{error || (downloadAll.error instanceof ApiError ? downloadAll.error.message : downloadAllCards.error instanceof ApiError ? downloadAllCards.error.message : 'Could not download the invitation archive.')}</div> : null}
         {pageError ? <div className="alert alert-error page-alert" role="alert">{pageError instanceof ApiError ? pageError.message : 'Could not load the event data.'}</div> : null}
         <GuestTable guests={guestsQuery.data ?? []} loading={guestsQuery.isLoading} onAction={onGuestAction} />

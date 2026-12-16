@@ -171,6 +171,12 @@ export function ScannerPage() {
     retryKeyRef.current ??= crypto.randomUUID()
     try {
       const result = await api.confirm(token, qrToken, retryKeyRef.current)
+      if (result.status === 'CONFIRMED' || result.status === 'ALREADY_USED') {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['guests'] }),
+          queryClient.invalidateQueries({ queryKey: ['statistics'] }),
+        ])
+      }
       setConfirmation(result)
       if (result.status === 'CONFIRMED') {
         setScanState('confirmed')

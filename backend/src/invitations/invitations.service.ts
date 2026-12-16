@@ -40,6 +40,15 @@ export class InvitationsService {
       gender: dto.gender,
       who: dto.who.trim(),
     };
+    const [existing] = await this.db
+      .select({ id: guests.id })
+      .from(guests)
+      .where(
+        sql`lower(regexp_replace(btrim(${guests.fullName}), '[[:space:]]+', ' ', 'g')) = ${normalizeGuestName(guest.fullName)}`,
+      )
+      .limit(1);
+    if (existing)
+      throw new ConflictException('A guest with this name already exists');
     return this.createGuestAndInvitation(guest);
   }
   async issueForExistingGuest(guestId: string): Promise<IssuedInvitation> {
@@ -238,6 +247,49 @@ export class InvitationsService {
     );
     return files.flat();
   }
+  async cardFilesForWho(
+    who: string,
+    uncheckedOnly = false,
+  ): Promise<Array<{ fileName: string; content: Buffer }>> {
+    const query = this.db
+      .select({
+        id: invitations.id,
+        fullName: guests.fullName,
+        storedFileName: invitations.qrFileName,
+      })
+      .from(invitations)
+      .innerJoin(guests, eq(guests.id, invitations.guestId))
+      .leftJoin(checkIns, eq(checkIns.invitationId, invitations.id));
+    const issued = await query.where(
+      uncheckedOnly
+        ? and(
+            eq(guests.who, who),
+            eq(invitations.status, 'ACTIVE'),
+            sql`${checkIns.id} IS NULL`,
+          )
+        : and(eq(guests.who, who), eq(invitations.status, 'ACTIVE')),
+    );
+    if (!issued.length) return [];
+
+    const templatePng = await readFile(
+      this.storage.templatePath('card_template.png'),
+    );
+    return Promise.all(
+      issued.map(async (invitation) => {
+        const fileName = qrFileNameForGuest(
+          invitation.fullName,
+          invitation.id,
+        );
+        const content = await makeCard(
+          invitation.fullName,
+          templatePng,
+          await readFile(this.storage.qrPath(invitation.storedFileName)),
+        );
+        await writeFile(this.storage.invitationCardPath(fileName), content);
+        return { fileName, content };
+      }),
+    );
+  }
   async deleteAllQr(): Promise<{
     status: 'DELETED';
     deletedInvitations: number;
@@ -318,7 +370,24 @@ export class InvitationsService {
       });
       await writeFile(this.storage.qrPath(qrFileName), png, { flag: 'wx' });
       await this.db.transaction(async (tx) => {
-        if (createGuest) await tx.insert(guests).values(guest);
+        if (createGuest) {
+          const normalizedName = normalizeGuestName(guest.fullName);
+          await tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtext(${normalizedName}))`,
+          );
+          const [existing] = await tx
+            .select({ id: guests.id })
+            .from(guests)
+            .where(
+              sql`lower(regexp_replace(btrim(${guests.fullName}), '[[:space:]]+', ' ', 'g')) = ${normalizedName}`,
+            )
+            .limit(1);
+          if (existing)
+            throw new ConflictException(
+              'A guest with this name already exists',
+            );
+          await tx.insert(guests).values(guest);
+        }
         if (revokeInvitationId) {
           await tx.execute(
             sql`SELECT 1 FROM invitations WHERE id = ${revokeInvitationId} FOR UPDATE`,
@@ -393,4 +462,8 @@ export class InvitationsService {
       );
     }
   }
+}
+
+function normalizeGuestName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }

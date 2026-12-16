@@ -23,6 +23,7 @@ export class CheckInsService {
         fullName: guests.fullName,
         gender: guests.gender,
         who: guests.who,
+        cardSent: guests.cardSent,
         createdAt: guests.createdAt,
         invitationId: invitations.id,
         invitationStatus: invitations.status,

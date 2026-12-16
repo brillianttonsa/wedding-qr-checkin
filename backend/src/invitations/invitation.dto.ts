@@ -3,9 +3,11 @@ import {
   ArrayMaxSize,
   ArrayNotEmpty,
   ArrayUnique,
+  IsBoolean,
   IsArray,
   IsString,
   IsUUID,
+  IsOptional,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -22,4 +24,17 @@ export class ExportInvitationsDto {
   @ArrayUnique()
   @IsUUID('4', { each: true })
   invitationIds!: string[];
+}
+
+export class ExportGroupCardsDto {
+  @ApiProperty({ maxLength: 160 })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  who!: string;
+
+  @ApiProperty({ required: false, default: false })
+  @IsOptional()
+  @IsBoolean()
+  uncheckedOnly?: boolean;
 }

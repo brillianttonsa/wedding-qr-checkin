@@ -22,7 +22,7 @@ import { CommonModule } from './common/common.module';
     ThrottlerModule.forRoot([
       {
         ttl: Number(process.env.THROTTLE_TTL_MS ?? 60000),
-        limit: Number(process.env.THROTTLE_LIMIT ?? 30),
+        limit: Number(process.env.THROTTLE_LIMIT ?? 600),
       },
     ]),
     DatabaseModule,
