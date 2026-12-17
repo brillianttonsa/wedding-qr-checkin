@@ -7,7 +7,7 @@ const COOKIE_NAME = 'gather_guard_session'
 const SESSION_SECONDS = 8 * 60 * 60
 
 function sessionSecret(): Uint8Array {
-  const secret = "0CTssZJzP9Ufb54Cul0EpkTKrvx5a1LY3f6hLeD4XgI"
+  const secret = process.env.GUARD_SESSION_SECRET
   if (!secret || new TextEncoder().encode(secret).length < 32) {
     throw new Error('GUARD_SESSION_SECRET must be at least 32 bytes')
   }
@@ -23,7 +23,10 @@ function readCookie(request: VercelRequest, name: string): string | undefined {
 }
 
 function cookieOptions(maxAge: number): string {
-  const secure = 'production'
+  const secure =
+    process.env.VERCEL === '1' || process.env.NODE_ENV === 'production'
+      ? '; Secure'
+      : ''
   return `HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure}`
 }
 
