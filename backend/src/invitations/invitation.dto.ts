@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   ArrayNotEmpty,
@@ -33,8 +33,8 @@ export class ExportGroupCardsDto {
   @MaxLength(160)
   who!: string;
 
-  @ApiProperty({ required: false, default: false })
+  @ApiPropertyOptional({ default: false })
   @IsOptional()
   @IsBoolean()
-  uncheckedOnly?: boolean;
+  notSentOnly?: boolean;
 }

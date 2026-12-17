@@ -40,6 +40,12 @@ export class UpdateCardSentDto {
   cardSent!: boolean;
 }
 
+export class GuestRosterExportDto {
+  @ApiProperty({ enum: ['M', 'F'] })
+  @IsIn(['M', 'F'])
+  gender!: 'M' | 'F';
+}
+
 export class GuestQueryDto {
   @ApiPropertyOptional()
   @IsOptional()

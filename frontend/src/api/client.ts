@@ -10,8 +10,8 @@ import type {
 } from './types'
 
 // const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
-// const API_BASE = 'http://localhost:3000/api'
-const API_BASE = 'https://fiftieth-croon-expediter.ngrok-free.dev/api'
+const API_BASE = 'http://localhost:3000/api'
+// const API_BASE = 'https://fiftieth-croon-expediter.ngrok-free.dev/api'
 export class ApiError extends Error {
   readonly status: number
 
@@ -92,6 +92,27 @@ export const api = {
 
   guestWhoCategories: (token: string) =>
     request<string[]>('/guests/who-categories', {}, token),
+
+  downloadGuestRoster: async (token: string, gender: 'M' | 'F') => {
+    let response: Response
+    try {
+      response = await fetch(
+        `${API_BASE}/guests/export?gender=${encodeURIComponent(gender)}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      )
+    } catch {
+      throw new ApiError('Cannot reach the API. Check that the backend is running.', 0)
+    }
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null)
+      const message =
+        typeof body === 'object' && body !== null && 'error' in body
+          ? readErrorMessage(body.error)
+          : `Guest list download failed (${response.status})`
+      throw new ApiError(message, response.status)
+    }
+    return response.blob()
+  },
 
   updateCardSent: (token: string, guestId: string, cardSent: boolean) =>
     request<Guest>(

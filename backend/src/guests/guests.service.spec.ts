@@ -59,6 +59,28 @@ describe('GuestsService.list', () => {
   });
 });
 
+describe('GuestsService.roster', () => {
+  it('filters by gender and sorts the exported roster alphabetically by name', async () => {
+    const rows = [
+      { fullName: 'Ahmed Mohamed', gender: 'M', who: 'Bride family' },
+      { fullName: 'Zawadi Juma', gender: 'M', who: 'Friends' },
+    ];
+    const query = {
+      from: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockResolvedValue(rows),
+    };
+    const db = {
+      select: jest.fn().mockReturnValue(query),
+    } as unknown as Database;
+    const service = new GuestsService(db, {} as never);
+
+    await expect(service.roster('M')).resolves.toEqual(rows);
+    expect(query.where).toHaveBeenCalledTimes(1);
+    expect(query.orderBy).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('GuestsService.removeAll', () => {
   it('clears attendance, invitations, guests, and stored assets while preserving users', async () => {
     const transaction = {

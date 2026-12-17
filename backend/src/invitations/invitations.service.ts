@@ -249,7 +249,7 @@ export class InvitationsService {
   }
   async cardFilesForWho(
     who: string,
-    uncheckedOnly = false,
+    notSentOnly = false,
   ): Promise<Array<{ fileName: string; content: Buffer }>> {
     const query = this.db
       .select({
@@ -261,11 +261,11 @@ export class InvitationsService {
       .innerJoin(guests, eq(guests.id, invitations.guestId))
       .leftJoin(checkIns, eq(checkIns.invitationId, invitations.id));
     const issued = await query.where(
-      uncheckedOnly
+      notSentOnly
         ? and(
             eq(guests.who, who),
             eq(invitations.status, 'ACTIVE'),
-            sql`${checkIns.id} IS NULL`,
+            eq(guests.cardSent, false),
           )
         : and(eq(guests.who, who), eq(invitations.status, 'ACTIVE')),
     );

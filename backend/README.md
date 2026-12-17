@@ -53,12 +53,13 @@ Swagger is available at `http://localhost:3000/api/docs`; health is available at
 - `GET /api/auth/me` — return the authenticated principal.
 - `POST /api/guests` or `POST /api/invitations/register` — equivalent routes; create an individual guest and issue a QR invitation.
 - `GET /api/guests` — search/filter the guest list; includes gender and Who details, an active invitation's ID, and QR download URL; admin only, newest guests first.
+- `GET /api/guests/export?gender=M|F` — download an alphabetized Excel roster with S/N, Name, Gender, and Who columns; admin only.
 - `PATCH /api/guests/:id/card-sent` — save whether the guest's invitation card has been sent; admin only.
 - `DELETE /api/guests` — delete all guests, invitations, check-in records, and stored QR/card PNGs; admin only. Login accounts are preserved.
 - `PATCH /api/guests/:id` — update guest details; admin only.
 - `POST /api/invitations/import` — import CSV/XLSX rows with `full_name`; admin only.
 - `POST /api/invitations/import/archive` — download QR images and generated invitation cards for selected successful import IDs as one ZIP; admin only.
-- `POST /api/invitations/group-cards` — download invitation cards for a Who group; set `uncheckedOnly: true` to include only guests without a check-in; admin only.
+- `POST /api/invitations/group-cards` — download invitation cards for a Who group; set `notSentOnly: true` to include only guests whose card is not marked sent; admin only.
 - `GET /api/invitations/:id/qr` and `GET /api/invitations/qr/all` — download active QR PNGs individually or as a ZIP; admin only.
 - `DELETE /api/invitations/qr/all` — remove every invitation and associated check-in record, and delete stored QR PNGs; admin only. Download the QR ZIP before calling this if an archive is needed.
 - `GET /api/invitations/:id/card` — generate, store, and download the guest's invitation card using the active project QR; admin only.

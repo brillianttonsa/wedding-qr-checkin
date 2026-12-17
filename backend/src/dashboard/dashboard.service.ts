@@ -20,6 +20,7 @@ export class DashboardService {
       notAdmitted: number;
       maleGuests: number;
       femaleGuests: number;
+      cardsSent: number;
     }>;
   }> {
     const [row] = await this.db
@@ -40,6 +41,7 @@ export class DashboardService {
         admitted: sql<number>`count(distinct ${checkIns.id})::int`,
         maleGuests: sql<number>`count(distinct case when ${guests.gender} = 'M' then ${guests.id} end)::int`,
         femaleGuests: sql<number>`count(distinct case when ${guests.gender} = 'F' then ${guests.id} end)::int`,
+        cardsSent: sql<number>`count(distinct case when ${guests.cardSent} then ${guests.id} end)::int`,
       })
       .from(guests)
       .leftJoin(invitations, eq(invitations.guestId, guests.id))

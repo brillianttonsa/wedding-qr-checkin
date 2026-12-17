@@ -85,6 +85,13 @@ export function AdminPage() {
       ])
     },
   })
+  const rosterDownload = useMutation({
+    mutationFn: async (gender: 'M' | 'F') => {
+      if (!token) throw new ApiError('Your session expired. Please sign in again.', 401)
+      return api.downloadGuestRoster(token, gender)
+    },
+    onSuccess: (blob, gender) => saveBlob(blob, `guest-list-${gender}.xlsx`),
+  })
   const pageError = guestsQuery.error ?? statsQuery.error
 
   const downloadAll = useMutation({
@@ -281,6 +288,15 @@ export function AdminPage() {
           </button>
           </div>
         </div>
+        <div className="roster-download-actions">
+          <span>Download guest list:</span>
+          <button className="button button-secondary button-small" type="button" onClick={() => rosterDownload.mutate('M')} disabled={rosterDownload.isPending}>
+            <Download size={14} />{rosterDownload.isPending && rosterDownload.variables === 'M' ? 'Preparing M list…' : 'M list'}
+          </button>
+          <button className="button button-secondary button-small" type="button" onClick={() => rosterDownload.mutate('F')} disabled={rosterDownload.isPending}>
+            <Download size={14} />{rosterDownload.isPending && rosterDownload.variables === 'F' ? 'Preparing F list…' : 'F list'}
+          </button>
+        </div>
         <div className="guest-toolbar">
           <label className="search-box"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search guests by name" aria-label="Search guests by name" /></label>
           <div className="filter-tabs" role="group" aria-label="Filter guests">
@@ -308,6 +324,7 @@ export function AdminPage() {
         {bulkDeleteSuccess ? <div className="alert alert-success page-alert" role="status">{bulkDeleteSuccess}</div> : null}
         {actionNotice ? <div className="alert alert-success page-alert" role="status">{actionNotice}</div> : null}
         {cardSentUpdate.error ? <div className="alert alert-error page-alert" role="alert">{cardSentUpdate.error instanceof ApiError ? cardSentUpdate.error.message : 'Could not update card delivery status.'}</div> : null}
+        {rosterDownload.error ? <div className="alert alert-error page-alert" role="alert">{rosterDownload.error instanceof ApiError ? rosterDownload.error.message : 'Could not download the guest list.'}</div> : null}
         {error || downloadAll.error || downloadAllCards.error ? <div className="alert alert-error page-alert" role="alert">{error || (downloadAll.error instanceof ApiError ? downloadAll.error.message : downloadAllCards.error instanceof ApiError ? downloadAllCards.error.message : 'Could not download the invitation archive.')}</div> : null}
         {pageError ? <div className="alert alert-error page-alert" role="alert">{pageError instanceof ApiError ? pageError.message : 'Could not load the event data.'}</div> : null}
         <GuestTable guests={guestsQuery.data ?? []} loading={guestsQuery.isLoading} onAction={onGuestAction} />

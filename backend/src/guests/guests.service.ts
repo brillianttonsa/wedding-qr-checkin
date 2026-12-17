@@ -87,6 +87,17 @@ export class GuestsService {
       .orderBy(guests.who);
     return rows.flatMap((row) => (row.who ? [row.who] : []));
   }
+  async roster(gender: 'M' | 'F') {
+    return this.db
+      .select({
+        fullName: guests.fullName,
+        gender: guests.gender,
+        who: guests.who,
+      })
+      .from(guests)
+      .where(eq(guests.gender, gender))
+      .orderBy(sql`lower(${guests.fullName})`, guests.fullName, guests.id);
+  }
   async update(id: string, dto: UpdateGuestDto) {
     const normalizedName = normalizeGuestName(dto.fullName);
     const [duplicate] = await this.db

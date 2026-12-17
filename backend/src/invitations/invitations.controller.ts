@@ -120,11 +120,11 @@ export class InvitationsController {
   ): Promise<void> {
     const files = await this.invitations.cardFilesForWho(
       dto.who,
-      dto.uncheckedOnly ?? false,
+      dto.notSentOnly ?? false,
     );
     response
       .attachment(
-        `invitation-cards-${safeArchiveName(dto.who)}${dto.uncheckedOnly ? '-not-arrived' : ''}.zip`,
+        `invitation-cards-${safeArchiveName(dto.who)}${dto.notSentOnly ? '-not-sent' : ''}.zip`,
       )
       .type('zip');
     await this.sendZip(response, files);
