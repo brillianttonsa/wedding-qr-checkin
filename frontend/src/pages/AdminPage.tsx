@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDownToLine, CalendarDays, Check, Clock3, Download, FileImage, Plus, Search, ShieldAlert, Trash2, Upload } from 'lucide-react'
+import { ArrowDownToLine, CalendarDays, Check, Clock3, Download, FileImage, Plus, RefreshCw, Search, ShieldAlert, Trash2, Upload } from 'lucide-react'
 import { api, ApiError, saveBlob } from '../api/client'
 import type { Guest, IssuedInvitation } from '../api/types'
 import { useAuth } from '../auth/useAuth'
@@ -91,6 +91,18 @@ export function AdminPage() {
       return api.downloadGuestRoster(token, gender)
     },
     onSuccess: (blob, gender) => saveBlob(blob, `guest-list-${gender}.xlsx`),
+  })
+  const neonSync = useMutation({
+    mutationFn: async () => {
+      if (!token) throw new ApiError('Your session expired. Please sign in again.', 401)
+      return api.syncNeonCheckIns(token)
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['guests'] }),
+        queryClient.invalidateQueries({ queryKey: ['statistics'] }),
+      ])
+    },
   })
   const pageError = guestsQuery.error ?? statsQuery.error
 
@@ -222,6 +234,45 @@ export function AdminPage() {
         <StatCard label="Revoked invites" value={stats?.revoked} icon={<ShieldAlert size={18} />} tone="rose" />
         <StatCard label="M guests" value={stats?.maleGuests} icon={<span>M</span>} tone="lavender" />
         <StatCard label="F guests" value={stats?.femaleGuests} icon={<span>F</span>} tone="rose" />
+      </section>
+
+      <section className="neon-sync-panel" aria-labelledby="neon-sync-title">
+        <div className="neon-sync-heading">
+          <div>
+            <span className="eyebrow">REMOTE GUARD CHECK-IN</span>
+            <h2 id="neon-sync-title">Update local attendance</h2>
+            <p>This only runs when you click the button. Confirmed Neon guests are matched by name, gender, and Who.</p>
+          </div>
+          <button className="button button-secondary" type="button" onClick={() => neonSync.mutate()} disabled={neonSync.isPending}>
+            <RefreshCw size={16} />{neonSync.isPending ? 'Updating…' : 'Update from Neon'}
+          </button>
+        </div>
+        {neonSync.error ? <div className="alert alert-error page-alert" role="alert">{neonSync.error instanceof ApiError ? neonSync.error.message : 'Could not synchronize confirmed remote guests.'}</div> : null}
+        {neonSync.data ? (
+          <div className="neon-sync-results">
+            <div className="neon-sync-counts">
+              <span><strong>{neonSync.data.confirmedRetrieved}</strong> confirmed in Neon</span>
+              <span><strong>{neonSync.data.localUpdated}</strong> added locally</span>
+              <span><strong>{neonSync.data.alreadyEntered}</strong> already entered</span>
+              <span><strong>{neonSync.data.unmatched}</strong> unmatched</span>
+              <span><strong>{neonSync.data.ambiguous}</strong> ambiguous</span>
+              <span><strong>{neonSync.data.failedUpdates}</strong> failed updates</span>
+            </div>
+            {neonSync.data.unmatchedGuests.length ? <ReviewList title="No local match" names={neonSync.data.unmatchedGuests} /> : null}
+            {neonSync.data.ambiguousGuests.length ? (
+              <div className="neon-sync-review">
+                <strong>Ambiguous matches — review manually</strong>
+                <ul>{neonSync.data.ambiguousGuests.map((guest, index) => <li key={`${guest.fullName}-${index}`}>{guest.fullName} · {guest.gender ?? 'No gender'} · {guest.who ?? 'No Who'} ({guest.matchingLocalGuests} local matches)</li>)}</ul>
+              </div>
+            ) : null}
+            {neonSync.data.failedGuestUpdates.length ? (
+              <div className="neon-sync-review">
+                <strong>Could not update locally</strong>
+                <ul>{neonSync.data.failedGuestUpdates.map((guest, index) => <li key={`${guest.fullName}-${index}`}>{guest.fullName}: {guest.reason}</li>)}</ul>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       <section className="who-statistics-panel" aria-labelledby="who-statistics-title">
@@ -394,4 +445,13 @@ export function AdminPage() {
 
 function StatCard({ label, value, icon, tone }: { label: string; value?: number; icon: ReactNode; tone: string }) {
   return <article className="stat-card"><span className={`stat-icon ${tone}`}>{icon}</span><div><span className="stat-label">{label}</span><strong>{value === undefined ? '—' : value.toLocaleString()}</strong></div><span className="stat-spark" aria-hidden="true">✳</span></article>
+}
+
+function ReviewList({ title, names }: { title: string; names: string[] }) {
+  return (
+    <div className="neon-sync-review">
+      <strong>{title}</strong>
+      <ul>{names.map((name, index) => <li key={`${name}-${index}`}>{name}</li>)}</ul>
+    </div>
+  )
 }

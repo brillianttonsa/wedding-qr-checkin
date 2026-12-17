@@ -11,6 +11,9 @@ const AdminPage = lazy(() =>
 const ScannerPage = lazy(() =>
   import('./pages/ScannerPage').then((module) => ({ default: module.ScannerPage })),
 )
+const RemoteGuardPage = lazy(() =>
+  import('./pages/RemoteGuardPage').then((module) => ({ default: module.RemoteGuardPage })),
+)
 
 function PageLoading() {
   return <div className="route-loading"><span className="spinner" /><span>Opening workspace…</span></div>
@@ -35,6 +38,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/guard" element={<Suspense fallback={<PageLoading />}><RemoteGuardPage /></Suspense>} />
       <Route path="/check-in" element={<CheckInRedirect />} />
       <Route element={<RouteGuard allow={['ADMIN', 'GUARD']} />}>
         <Route element={<AppShell />}>

@@ -1,13 +1,39 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, unlink } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+
+export function resolveStorageRoot(
+  configuredRoot: string,
+  moduleDirectory: string,
+): string {
+  if (isAbsolute(configuredRoot)) return resolve(configuredRoot);
+
+  let projectRoot = moduleDirectory;
+  while (true) {
+    if (
+      existsSync(join(projectRoot, 'package.json')) &&
+      existsSync(join(projectRoot, 'src', 'main.ts'))
+    ) {
+      return resolve(projectRoot, configuredRoot);
+    }
+
+    const parentDirectory = dirname(projectRoot);
+    if (parentDirectory === projectRoot) break;
+    projectRoot = parentDirectory;
+  }
+
+  throw new Error('Could not locate the backend project root for file storage');
+}
 
 @Injectable()
 export class StorageService implements OnModuleInit {
+  private readonly logger = new Logger(StorageService.name);
   private readonly root: string;
   constructor(config: ConfigService) {
-    this.root = resolve(config.getOrThrow<string>('STORAGE_DIR'));
+    const configuredRoot = config.getOrThrow<string>('STORAGE_DIR');
+    this.root = resolveStorageRoot(configuredRoot, __dirname);
   }
   async onModuleInit(): Promise<void> {
     await Promise.all(
@@ -15,6 +41,7 @@ export class StorageService implements OnModuleInit {
         mkdir(join(this.root, dir), { recursive: true }),
       ),
     );
+    this.logger.log(`Storage root: ${this.root}`);
   }
   qrPath(fileName: string): string {
     return join(this.root, 'qr-codes', this.safeFileName(fileName));

@@ -116,10 +116,25 @@ export class CheckInsService {
     return this.recordAdmission(invitation.id, guardId, idempotencyKey);
   }
 
+  async confirmByInvitationId(
+    invitationId: string,
+    guardId: string,
+    idempotencyKey: string,
+    checkedInAt?: Date,
+  ) {
+    return this.recordAdmission(
+      invitationId,
+      guardId,
+      idempotencyKey,
+      checkedInAt,
+    );
+  }
+
   private async recordAdmission(
     invitationId: string,
     guardId: string,
     idempotencyKey: string,
+    checkedInAt?: Date,
   ): Promise<
     | { status: 'CONFIRMED'; guestName: string; checkedInAt: Date }
     | { status: 'INVALID' | 'REVOKED' | 'ALREADY_USED' }
@@ -167,7 +182,12 @@ export class CheckInsService {
         if (existing) return { status: 'ALREADY_USED' as const };
         const [checkIn] = await tx
           .insert(checkIns)
-          .values({ invitationId: invitation.id, guardId, idempotencyKey })
+          .values({
+            invitationId: invitation.id,
+            guardId,
+            idempotencyKey,
+            ...(checkedInAt ? { checkedInAt } : {}),
+          })
           .returning();
         return {
           status: 'CONFIRMED' as const,

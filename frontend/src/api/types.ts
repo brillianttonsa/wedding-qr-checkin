@@ -48,6 +48,23 @@ export interface DashboardStatistics {
   }>
 }
 
+export interface NeonSyncSummary {
+  confirmedRetrieved: number
+  localUpdated: number
+  alreadyEntered: number
+  unmatched: number
+  ambiguous: number
+  failedUpdates: number
+  unmatchedGuests: string[]
+  ambiguousGuests: Array<{
+    fullName: string
+    gender: string | null
+    who: string | null
+    matchingLocalGuests: number
+  }>
+  failedGuestUpdates: Array<{ fullName: string; reason: string }>
+}
+
 export interface VerificationResult {
   status: 'VALID'
   invitationId: string

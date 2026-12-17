@@ -154,7 +154,7 @@ export class InvitationsService {
       throw new NotFoundException('Active invitation not found');
     return {
       fileName: qrFileNameForGuest(invitation.fullName, invitation.id),
-      content: await readFile(this.storage.qrPath(invitation.storedFileName)),
+      content: await this.readQrFile(invitation.storedFileName),
     };
   }
   async allQrFiles(): Promise<Array<{ fileName: string; content: Buffer }>> {
@@ -170,7 +170,7 @@ export class InvitationsService {
     return Promise.all(
       issued.map(async (invitation) => ({
         fileName: qrFileNameForGuest(invitation.fullName, invitation.id),
-        content: await readFile(this.storage.qrPath(invitation.storedFileName)),
+        content: await this.readQrFile(invitation.storedFileName),
       })),
     );
   }
@@ -184,16 +184,14 @@ export class InvitationsService {
       .from(invitations)
       .innerJoin(guests, eq(guests.id, invitations.guestId))
       .where(eq(invitations.status, 'ACTIVE'));
-    const templatePng = await readFile(
-      this.storage.templatePath('card_template.png'),
-    );
+    const templatePng = await this.readCardTemplate();
     return Promise.all(
       issued.map(async (invitation) => {
         const fileName = qrFileNameForGuest(invitation.fullName, invitation.id);
         const content = await makeCard(
           invitation.fullName,
           templatePng,
-          await readFile(this.storage.qrPath(invitation.storedFileName)),
+          await this.readQrFile(invitation.storedFileName),
         );
         await writeFile(this.storage.invitationCardPath(fileName), content);
         return { fileName, content };
@@ -221,18 +219,14 @@ export class InvitationsService {
         'One or more selected invitations are no longer active',
       );
 
-    const templatePng = await readFile(
-      this.storage.templatePath('card_template.png'),
-    );
+    const templatePng = await this.readCardTemplate();
     const files = await Promise.all(
       issued.map(async (invitation) => {
         const fileName = qrFileNameForGuest(
           invitation.fullName,
           invitation.id,
         );
-        const qrPng = await readFile(
-          this.storage.qrPath(invitation.storedFileName),
-        );
+        const qrPng = await this.readQrFile(invitation.storedFileName);
         const cardPng = await makeCard(
           invitation.fullName,
           templatePng,
@@ -271,9 +265,7 @@ export class InvitationsService {
     );
     if (!issued.length) return [];
 
-    const templatePng = await readFile(
-      this.storage.templatePath('card_template.png'),
-    );
+    const templatePng = await this.readCardTemplate();
     return Promise.all(
       issued.map(async (invitation) => {
         const fileName = qrFileNameForGuest(
@@ -283,7 +275,7 @@ export class InvitationsService {
         const content = await makeCard(
           invitation.fullName,
           templatePng,
-          await readFile(this.storage.qrPath(invitation.storedFileName)),
+          await this.readQrFile(invitation.storedFileName),
         );
         await writeFile(this.storage.invitationCardPath(fileName), content);
         return { fileName, content };
@@ -335,13 +327,45 @@ export class InvitationsService {
       throw new NotFoundException('Active invitation not found');
 
     const fileName = qrFileNameForGuest(invitation.fullName, invitation.id);
-    const [templatePng, qrPng] = await Promise.all([
-      readFile(this.storage.templatePath('card_template.png')),
-      readFile(this.storage.qrPath(invitation.storedFileName)),
-    ]);
+    const qrPng = await this.readQrFile(invitation.storedFileName);
+    const templatePng = await this.readCardTemplate();
     const content = await makeCard(invitation.fullName, templatePng, qrPng);
     await writeFile(this.storage.invitationCardPath(fileName), content);
     return { fileName, content };
+  }
+  private async readQrFile(fileName: string): Promise<Buffer> {
+    try {
+      return await readFile(this.storage.qrPath(fileName));
+    } catch (error: unknown) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ) {
+        throw new NotFoundException(
+          'The saved QR image for this invitation is missing. Restore it from backup, or reissue the invitation if the guest has not checked in.',
+        );
+      }
+      throw error;
+    }
+  }
+  private async readCardTemplate(): Promise<Buffer> {
+    try {
+      return await readFile(this.storage.templatePath('card_template.png'));
+    } catch (error: unknown) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ) {
+        throw new NotFoundException(
+          'The invitation card template is missing from the configured storage folder. Restore card_template.png to its templates subfolder.',
+        );
+      }
+      throw error;
+    }
   }
   private async createGuestAndInvitation(
     guest: {

@@ -1,12 +1,20 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
-import { IsInt, IsString, IsUrl, Min, validateSync } from 'class-validator';
+import {
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Min,
+  validateSync,
+} from 'class-validator';
 
 class EnvironmentVariables {
   @IsString() POSTGRES_URL!: string;
   @IsString() JWT_SECRET!: string;
   @IsString() CORS_ORIGIN!: string;
   @IsString() STORAGE_DIR!: string;
+  @IsOptional() @IsString() NEON_DATABASE_URL?: string;
   // @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
   // QR_BASE_URL!: string;
   @IsUrl({

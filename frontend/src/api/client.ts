@@ -6,6 +6,7 @@ import type {
   ImportResult,
   IssuedInvitation,
   LoginResponse,
+  NeonSyncSummary,
   VerifyResponse,
 } from './types'
 
@@ -89,6 +90,13 @@ export const api = {
 
   statistics: (token: string) =>
     request<DashboardStatistics>('/dashboard/statistics', {}, token),
+
+  syncNeonCheckIns: (token: string) =>
+    request<NeonSyncSummary>(
+      '/neon-sync/check-ins',
+      { method: 'POST' },
+      token,
+    ),
 
   guestWhoCategories: (token: string) =>
     request<string[]>('/guests/who-categories', {}, token),

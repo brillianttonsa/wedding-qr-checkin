@@ -11,6 +11,7 @@ import { InvitationsModule } from './invitations/invitations.module';
 import { CheckInsModule } from './check-ins/check-ins.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { CommonModule } from './common/common.module';
+import { NeonSyncModule } from './neon-sync/neon-sync.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { CommonModule } from './common/common.module';
     InvitationsModule,
     CheckInsModule,
     DashboardModule,
+    NeonSyncModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

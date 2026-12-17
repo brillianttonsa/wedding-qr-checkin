@@ -29,6 +29,7 @@ SEED_GUARD_2_PASSWORD=replace-with-a-strong-password
 
 `QR_BASE_URL` is where a scanned QR sends the browser; it should be the frontend's check-in route. Use an HTTPS URL in production. The three seed passwords are required only when running the seed command.
 The API allows 600 requests per minute by default to support busy guest check-in and admin use. Set `THROTTLE_LIMIT` to a higher value in the deployment environment if needed; login remains separately limited to 5 attempts per minute.
+`NEON_DATABASE_URL` is optional and is used only by `POST /api/neon-sync/check-ins` when an administrator manually requests synchronization from the Vercel-hosted remote guard list. Keep it in the local backend environment only; it is not a Vite variable and the NestJS backend does not need to be publicly deployed.
 
 Apply migrations and create the initial administrator and two guard accounts:
 
@@ -73,6 +74,7 @@ Swagger is available at `http://localhost:3000/api/docs`; health is available at
 - `GET /api/check-ins/guests?search=<name>` — search up to 50 guests awaiting check-in by name; guard or admin.
 - `POST /api/check-ins/guest/:guestId/confirm` — atomically check in a selected guest by name without scanning; guard or admin, requires an active invitation and an idempotency UUID.
 - `GET /api/dashboard/statistics` — attendance counts; admin only.
+- `POST /api/neon-sync/check-ins` — manually retrieve confirmed Neon check-ins and record exact, unambiguous matches through the local check-in service; admin only.
 
 Send `Authorization: Bearer <accessToken>` for protected endpoints. Guard accounts can access verification, guest name search for admission, and admission only. A successful confirmation requires an idempotency UUID; the database also enforces one check-in per invitation.
 

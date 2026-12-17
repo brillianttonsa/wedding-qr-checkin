@@ -1,8 +1,8 @@
 import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { ConfigService } from '@nestjs/config';
-import { StorageService } from './storage.service';
+import { resolveStorageRoot, StorageService } from './storage.service';
 
 jest.mock('@nestjs/config', () => ({
   ConfigService: class ConfigService {},
@@ -14,6 +14,25 @@ describe('StorageService bulk asset removal', () => {
   afterEach(async () => {
     if (storageRoot) await rm(storageRoot, { recursive: true, force: true });
     storageRoot = undefined;
+  });
+
+  it('resolves relative storage paths from the backend project root', () => {
+    const storage = new StorageService({
+      getOrThrow: () => './storage',
+    } as ConfigService);
+
+    expect(storage.qrPath('guest.png')).toBe(
+      resolve(__dirname, '../../storage/qr-codes/guest.png'),
+    );
+  });
+
+  it('resolves relative storage paths correctly from the Nest compiled layout', () => {
+    const projectRoot = resolve(__dirname, '../..');
+    const compiledModuleDirectory = join(projectRoot, 'dist', 'src', 'common');
+
+    expect(resolveStorageRoot('./storage', compiledModuleDirectory)).toBe(
+      resolve(projectRoot, 'storage'),
+    );
   });
 
   it('removes QR PNGs without touching non-PNG files or templates', async () => {

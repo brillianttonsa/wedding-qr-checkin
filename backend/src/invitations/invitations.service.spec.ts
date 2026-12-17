@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConfigService } from '@nestjs/config';
+import { NotFoundException } from '@nestjs/common';
 import QRCode from 'qrcode';
 import type { StorageService } from '../common/storage.service';
 import type { Database } from '../database/database.module';
@@ -210,6 +211,35 @@ describe('InvitationsService.cardFile', () => {
     expect(result.content).toEqual(cardPng);
     await expect(readFile(join(cardDirectory, result.fileName))).resolves.toEqual(
       cardPng,
+    );
+  });
+
+  it('reports a missing saved QR image as a clear not-found error', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'wedding-card-missing-qr-'));
+    storageRoot = directory;
+    const invitation = {
+      id: '258159dd-c7b8-4a86-addb-9b7b04056b1f',
+      fullName: 'Ahmed Mohamed',
+      storedFileName: 'missing-qr.png',
+      status: 'ACTIVE',
+    };
+    const query = {
+      from: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockResolvedValue([invitation]),
+    };
+    const service = new InvitationsService(
+      { select: jest.fn().mockReturnValue(query) } as unknown as Database,
+      {
+        qrPath: jest.fn((fileName: string) => join(directory, fileName)),
+      } as unknown as StorageService,
+      {} as ConfigService,
+    );
+
+    await expect(service.cardFile(invitation.id)).rejects.toThrow(
+      new NotFoundException(
+        'The saved QR image for this invitation is missing. Restore it from backup, or reissue the invitation if the guest has not checked in.',
+      ),
     );
   });
 
