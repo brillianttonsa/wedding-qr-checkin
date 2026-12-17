@@ -279,14 +279,13 @@
 .remote-guard-brand strong { display: block; font-family: Georgia, serif; font-size: 19px; font-weight: 600; }
 .remote-guard-brand small { display: block; margin-top: 4px; color: #929d95; font-size: 8px; letter-spacing: 1.55px; font-weight: 700; }
 .remote-guard-mark { display: grid; width: 40px; height: 40px; place-items: center; color: #fff; background: var(--green); border-radius: 13px 13px 13px 5px; }
-.remote-guard-account { display: flex; align-items: center; gap: 14px; color: #78847b; font-size: 10px; }
-.remote-guard-account strong { color: #43544a; }
 .remote-guard-content { width: min(920px, 100%); margin: 36px auto 0; }
 .remote-guard-heading { margin-bottom: 24px; }
-.remote-guard-heading h1, .remote-guard-login h1 { margin: 8px 0 7px; color: var(--ink); font-family: Georgia, serif; font-size: clamp(29px, 4vw, 37px); font-weight: 500; letter-spacing: -.5px; }
-.remote-guard-heading p, .remote-guard-login > p { color: #818d84; font-size: 12px; line-height: 1.6; }
+.remote-guard-heading h1 { margin: 8px 0 7px; color: var(--ink); font-family: Georgia, serif; font-size: clamp(29px, 4vw, 37px); font-weight: 500; letter-spacing: -.5px; }
+.remote-guard-heading p { color: #818d84; font-size: 12px; line-height: 1.6; }
+.remote-guard-public-note { margin-top: 12px; padding: 10px 12px; color: #7c6a4f !important; background: #faf8f3; border: 1px solid #eee8db; border-radius: 8px; }
 .remote-guard-search { display: grid; gap: 8px; margin-bottom: 25px; padding: 17px; background: #fff; border: 1px solid #e8ebe6; border-radius: 11px; box-shadow: 0 4px 15px rgba(38,52,45,.03); }
-.remote-guard-search > label, .remote-guard-form > label { color: #526158; font-size: 10px; font-weight: 700; }
+.remote-guard-search > label { color: #526158; font-size: 10px; font-weight: 700; }
 .remote-guard-search-row { display: flex; gap: 8px; }
 .remote-guard-search-input { display: flex; min-width: 0; min-height: 40px; flex: 1; align-items: center; gap: 9px; padding: 0 11px; color: #8d9990; background: #fafbf9; border: 1px solid #e6eae5; border-radius: 8px; }
 .remote-guard-search-input input { width: 100%; min-width: 0; color: var(--ink); background: transparent; border: 0; outline: 0; font-size: 11px; }
@@ -309,12 +308,6 @@
 .remote-guard-notice { color: #457251; background: #edf6ee; border: 1px solid #dcebdd; }
 .remote-guard-error { color: #9e4f49; background: #fcf0ee; border: 1px solid #f5dfdb; }
 .remote-guard-empty, .remote-guard-loading { color: #859087; background: #fff; border: 1px solid #e8ebe6; text-align: center; }
-.remote-guard-login { width: min(410px, 100%); margin: min(12vh, 100px) auto 0; padding: 30px; background: #fff; border: 1px solid #e8ebe6; border-radius: 14px; box-shadow: 0 12px 42px rgba(38,52,45,.07); }
-.remote-guard-login > .eyebrow { display: block; margin-top: 30px; }
-.remote-guard-login > p { margin-bottom: 22px; }
-.remote-guard-form { display: grid; gap: 9px; }
-.remote-guard-form input { width: 100%; min-height: 41px; margin-bottom: 7px; padding: 0 11px; color: var(--ink); background: #fff; border: 1px solid #e1e6e1; border-radius: 7px; outline: 0; font-size: 11px; }
-.remote-guard-form input:focus { border-color: #83a28d; box-shadow: 0 0 0 3px rgba(81,123,104,.09); }
 .neon-sync-panel { margin-bottom: 20px; overflow: hidden; background: #fff; border: 1px solid #e8ebe6; border-radius: 12px; box-shadow: 0 5px 22px rgba(38,52,45,.035); }
 .neon-sync-heading { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 18px 20px; }
 .neon-sync-heading h2 { margin: 5px 0 4px; color: var(--ink); font-family: Georgia, serif; font-size: 17px; font-weight: 500; }
@@ -325,7 +318,6 @@
 .neon-sync-counts strong { margin-right: 3px; color: #426d50; font-size: 11px; }
 .neon-sync-review { padding: 10px 12px; color: #7c6a4f; background: #faf8f3; border: 1px solid #eee8db; border-radius: 8px; font-size: 10px; }
 .neon-sync-review ul { display: grid; gap: 5px; max-height: 180px; overflow: auto; margin: 7px 0 0; padding-left: 17px; color: #7c8179; line-height: 1.45; }
-.remote-guard-submit { width: 100%; min-height: 42px; margin-top: 5px; }
 
 @media (max-width: 1150px) {
   .page-content { padding-right: 28px; padding-left: 28px; }
@@ -397,7 +389,6 @@
   .login-copyright { bottom: 17px; }
   .remote-guard-page { padding: 17px 13px 35px; }
   .remote-guard-header { align-items: flex-start; }
-  .remote-guard-account { align-items: flex-end; flex-direction: column; gap: 8px; font-size: 9px; }
   .remote-guard-content { margin-top: 25px; }
   .remote-guard-search { padding: 12px; }
   .remote-guard-search-row { flex-wrap: wrap; }
@@ -405,7 +396,6 @@
   .remote-guard-search-row > .button { flex: 1; padding-inline: 9px; font-size: 10px; }
   .remote-guest-card { align-items: flex-start; padding: 12px; }
   .remote-guest-card > .button { flex: 0 0 auto; padding-inline: 9px; font-size: 9px; }
-  .remote-guard-login { margin-top: 8vh; padding: 23px 19px; }
   .neon-sync-heading { align-items: flex-start; flex-direction: column; padding: 15px 13px; }
   .neon-sync-results { padding: 0 13px 14px; }
 }

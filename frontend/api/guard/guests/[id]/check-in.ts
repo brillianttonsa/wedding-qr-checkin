@@ -1,5 +1,4 @@
 import type { VercelRequest, VercelResponse } from '../../../../server/vercel-types'
-import { requireGuard } from '../../../../server/guard-auth'
 import {
   ApiError,
   respondWithError,
@@ -15,7 +14,6 @@ export default async function handler(request: VercelRequest, response: VercelRe
     return
   }
   try {
-    await requireGuard(request)
     const rawId = request.query.id
     const id = typeof rawId === 'string' ? Number(rawId) : Number.NaN
     if (!Number.isSafeInteger(id) || id < 1) throw new ApiError(400, 'Invalid guest id.')

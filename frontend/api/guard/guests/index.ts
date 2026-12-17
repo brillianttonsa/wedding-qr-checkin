@@ -1,5 +1,4 @@
 import type { VercelRequest, VercelResponse } from '../../../server/vercel-types'
-import { requireGuard } from '../../../server/guard-auth'
 import {
   ApiError,
   respondWithError,
@@ -15,7 +14,6 @@ export default async function handler(request: VercelRequest, response: VercelRe
     return
   }
   try {
-    await requireGuard(request)
     const query = request.query.search
     const search = typeof query === 'string' ? query.trim() : ''
     if (search.length > 160) throw new ApiError(400, 'Search text is too long.')

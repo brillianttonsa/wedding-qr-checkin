@@ -21,29 +21,26 @@ Set `VITE_API_BASE_URL` when the API is not at the same origin or when building 
 - `/login` — shared sign-in page for admin and guards.
 - `/admin` — guest search/filter, attendance cards, register/edit/import, QR and invitation-card downloads, bulk QR ZIP, issue/reissue/revoke.
 - `/scanner` — guard camera scanner, manual token/URL entry, verification, guest identity review, and explicit admission confirmation.
-- `/guard` — separate remote guard login and Neon-backed check-in list, served by Vercel functions in this frontend project.
+- `/guard` — public Neon-backed guest search and check-in page, served by Vercel functions in this frontend project.
 - `/check-in?token=...` — QR destination that forwards its token to the authenticated scanner. A guard signs in before the token is verified.
 
 The scanner uses `@zxing/browser`. Camera access works on `localhost` for development and requires HTTPS on a phone or production host. Admission remains online-only; the PWA caches the application shell, not check-in API responses.
 
 ## Remote guard check-in on Vercel
 
-The remote guard page uses Vercel serverless functions under `api/` to authenticate guards and read/update a separate Neon database. The Neon connection string and cookie-signing secret are server-only variables; never rename them with a `VITE_` prefix or put them in browser code.
+The remote guard page uses Vercel serverless functions under `api/` to read and update a separate Neon database. **There is no login or PIN:** anyone with the `/guard` link can view guest names, gender, and group/source labels, and can mark guests as checked in. Do not use this setup if that information or check-in access must be restricted. The Neon connection string is server-only; never rename it with a `VITE_` prefix or put it in browser code.
 
 1. In Neon, open the SQL Editor and run [`neon/schema.sql`](./neon/schema.sql).
 2. In Vercel, import this repository and set **Root Directory** to `frontend`. Use the Vite preset, `npm run build`, and `dist` as the output directory. The `api/guard/` functions deploy with the frontend; `vercel.json` rewrites the client-side app routes to the Vite entry page. The NestJS backend is not deployed by this setup.
-3. Configure these Vercel environment variables for the Production environment:
-   - `NEON_DATABASE_URL` — Neon pooled PostgreSQL connection string.
-   - `GUARD_SESSION_SECRET` — at least 32 random bytes. Generate one locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`.
-4. To create or reset the shared guard PIN, set `NEON_DATABASE_URL` in a local terminal and run `node scripts/set-remote-guard-pin.mjs` from `frontend/`. The script prompts for a 6–12 digit PIN twice without displaying it, then stores only a bcrypt hash in the existing `remote_guards` table under the `shared_guard` account.
-5. To copy the current local guest roster, use the local Admin page to download **M list** and **F list** spreadsheets. With `NEON_DATABASE_URL` set in the process environment, run from `backend/`:
+3. Configure `NEON_DATABASE_URL` for the Production environment in Vercel. This is the Neon pooled PostgreSQL connection string.
+4. To copy the current local guest roster, use the local Admin page to download **M list** and **F list** spreadsheets. With `NEON_DATABASE_URL` set in the process environment, run from `backend/`:
 
    ```powershell
    node scripts/import-guests-to-neon.mjs ./male-roster.xlsx ./female-roster.xlsx
    ```
 
    Put `NEON_DATABASE_URL` in `backend/.env` first. The importer reads the `Name`, `Gender`, and `Who` columns, skips duplicate identities, and does not change remote check-in statuses if run again. The `./` paths also work in Git Bash; Windows-style `.\` is for PowerShell.
-6. Visit `https://<your-vercel-domain>/guard` on each guard's phone or computer and enter the shared PIN. Search the guest name and use **Confirm entry**. Neon performs a conditional update, so simultaneous attempts can produce only one successful check-in; the later guard sees an already-checked-in response. The page has a manual refresh button and does not run scheduled synchronization.
+5. Visit `https://<your-vercel-domain>/guard` on any device. Search the guest name and use **Confirm entry**. Neon performs a conditional update, so simultaneous attempts can produce only one successful check-in; the later attempt sees an already-checked-in response. The page has a manual refresh button and does not run scheduled synchronization.
 
 ### Optional manual sync into local PostgreSQL
 

@@ -1,11 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, LogOut, RefreshCw, Search, ShieldCheck } from 'lucide-react'
-
-interface RemoteGuard {
-  id: number
-  role: 'ADMIN' | 'GUARD'
-}
+import { Check, RefreshCw, Search } from 'lucide-react'
 
 interface RemoteGuest {
   id: number
@@ -56,13 +51,6 @@ async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const remoteApi = {
-  session: () => remoteRequest<{ guard: RemoteGuard }>('/api/guard/session'),
-  login: (pin: string) =>
-    remoteRequest<{ guard: RemoteGuard }>('/api/guard/login', {
-      method: 'POST',
-      body: JSON.stringify({ pin }),
-    }),
-  logout: () => remoteRequest<{ status: string }>('/api/guard/logout', { method: 'POST' }),
   guests: (search: string) => {
     const query = search ? `?search=${encodeURIComponent(search)}` : ''
     return remoteRequest<{ guests: RemoteGuest[] }>(`/api/guard/guests${query}`)
@@ -76,40 +64,16 @@ const remoteApi = {
 
 export function RemoteGuardPage() {
   const queryClient = useQueryClient()
-  const [pin, setPin] = useState('')
   const [search, setSearch] = useState('')
   const [searchText, setSearchText] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'waiting' | 'entered'>('all')
   const [notice, setNotice] = useState('')
-  const sessionQuery = useQuery({
-    queryKey: ['remote-guard-session'],
-    queryFn: remoteApi.session,
-    retry: false,
-  })
-  const guard = sessionQuery.data?.guard
-
   const guestsQuery = useQuery({
     queryKey: ['remote-guard-guests', search],
     queryFn: () => remoteApi.guests(search),
-    enabled: Boolean(guard),
     retry: false,
   })
 
-  const login = useMutation({
-    mutationFn: () => remoteApi.login(pin.trim()),
-    onSuccess: async () => {
-      setPin('')
-      setNotice('')
-      await queryClient.invalidateQueries({ queryKey: ['remote-guard-session'] })
-    },
-  })
-  const logout = useMutation({
-    mutationFn: remoteApi.logout,
-    onSuccess: async () => {
-      await queryClient.removeQueries({ queryKey: ['remote-guard-guests'] })
-      await queryClient.invalidateQueries({ queryKey: ['remote-guard-session'] })
-    },
-  })
   const checkIn = useMutation({
     mutationFn: remoteApi.checkIn,
     onSuccess: async ({ guest }) => {
@@ -124,44 +88,10 @@ export function RemoteGuardPage() {
     },
   })
 
-  function submitLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setNotice('')
-    login.mutate()
-  }
-
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setSearch(searchText.trim())
     setNotice('')
-  }
-
-  if (sessionQuery.isPending) {
-    return <main className="remote-guard-page"><div className="remote-guard-loading">Checking secure session…</div></main>
-  }
-
-  if (!guard) {
-    const sessionError = sessionQuery.error
-    const setupError = sessionError instanceof RemoteApiError && sessionError.status !== 401
-    return (
-      <main className="remote-guard-page">
-        <section className="remote-guard-login">
-          <div className="remote-guard-brand"><span className="remote-guard-mark"><ShieldCheck size={23} /></span><span><strong>Gather</strong><small>REMOTE EVENT CHECK-IN</small></span></div>
-          <span className="eyebrow">SECURE GUARD ACCESS</span>
-          <h1>Guest check-in</h1>
-          <p>Enter the shared guard PIN, then find a guest by name to confirm their arrival.</p>
-          {setupError ? <div className="remote-guard-error" role="alert">{sessionError.message}</div> : null}
-          <form className="remote-guard-form" onSubmit={submitLogin}>
-            <label htmlFor="remote-pin">Guard PIN</label>
-            <input id="remote-pin" type="password" inputMode="numeric" pattern="[0-9]{6,12}" minLength={6} maxLength={12} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value)} required />
-            {login.error ? <div className="remote-guard-error" role="alert">{login.error.message}</div> : null}
-            <button className="button button-primary remote-guard-submit" type="submit" disabled={login.isPending}>
-              {login.isPending ? 'Checking PIN…' : 'Continue'}
-            </button>
-          </form>
-        </section>
-      </main>
-    )
   }
 
   const guests = guestsQuery.data?.guests ?? []
@@ -172,8 +102,7 @@ export function RemoteGuardPage() {
   return (
     <main className="remote-guard-page">
       <header className="remote-guard-header">
-        <div className="remote-guard-brand"><span className="remote-guard-mark"><ShieldCheck size={23} /></span><span><strong>Gather</strong><small>REMOTE EVENT CHECK-IN</small></span></div>
-        <div className="remote-guard-account"><span>Shared guard access</span><button className="button button-secondary" type="button" onClick={() => logout.mutate()} disabled={logout.isPending}><LogOut size={16} /> Sign out</button></div>
+        <div className="remote-guard-brand"><span className="remote-guard-mark"><Check size={23} /></span><span><strong>Gather</strong><small>REMOTE EVENT CHECK-IN</small></span></div>
       </header>
 
       <section className="remote-guard-content">
@@ -181,6 +110,7 @@ export function RemoteGuardPage() {
           <span className="eyebrow">GUEST ADMISSION</span>
           <h1>Check in a guest</h1>
           <p>Search the guest list, confirm the person, then mark their arrival.</p>
+          <p className="remote-guard-public-note">Public page: anyone with this link can view guest details and mark arrivals.</p>
         </div>
 
         <form className="remote-guard-search" onSubmit={submitSearch}>
