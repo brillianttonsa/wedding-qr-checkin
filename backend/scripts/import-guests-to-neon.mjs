@@ -26,7 +26,7 @@ function readRoster(filePath) {
   })
 }
 
-const connectionString = "postgresql://neondb_owner:npg_Vxbm5vsyqK3S@ep-damp-cake-bjhmlajv-pooler.c-3.eu-west-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+const connectionString = process.env.NEON_DATABASE_URL
 if (!connectionString) throw new Error('Set NEON_DATABASE_URL before running this import.')
 if (process.argv.length !== 4) {
   throw new Error('Usage: node scripts/import-guests-to-neon.mjs <male-roster.xlsx> <female-roster.xlsx>')

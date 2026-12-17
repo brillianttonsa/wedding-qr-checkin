@@ -6,8 +6,7 @@ import { ApiError, respondWithError, setPrivateResponseHeaders } from '../../ser
 import { getNeonSql } from '../../server/neon'
 
 interface LoginBody {
-  username?: unknown
-  password?: unknown
+  pin?: unknown
 }
 
 function clientIp(request: VercelRequest): string {
@@ -26,10 +25,9 @@ export default async function handler(request: VercelRequest, response: VercelRe
 
   try {
     const body = request.body as LoginBody
-    const username = typeof body?.username === 'string' ? body.username.trim().toLowerCase() : ''
-    const password = typeof body?.password === 'string' ? body.password : ''
-    if (!username || username.length > 80 || !password || new TextEncoder().encode(password).length > 72) {
-      throw new ApiError(400, 'Enter a valid username and password.')
+    const pin = typeof body?.pin === 'string' ? body.pin.trim() : ''
+    if (!/^\d{6,12}$/.test(pin)) {
+      throw new ApiError(400, 'Enter the 6–12 digit guard PIN.')
     }
 
     const sql = getNeonSql()
@@ -55,7 +53,9 @@ export default async function handler(request: VercelRequest, response: VercelRe
     const matches = await sql`
       SELECT id, username, password_hash, role
       FROM remote_guards
-      WHERE username = ${username} AND is_active = TRUE
+      WHERE username = 'shared_guard'
+        AND role = 'GUARD'
+        AND is_active = TRUE
       LIMIT 1
     `
     const guard = matches[0] as {
@@ -64,8 +64,8 @@ export default async function handler(request: VercelRequest, response: VercelRe
       password_hash: string
       role: 'ADMIN' | 'GUARD'
     } | undefined
-    if (!guard || !(await compare(password, guard.password_hash))) {
-      throw new ApiError(401, 'The username or password is incorrect.')
+    if (!guard || !(await compare(pin, guard.password_hash))) {
+      throw new ApiError(401, 'The guard PIN is incorrect.')
     }
 
     await sql`DELETE FROM guard_login_attempts WHERE ip_hash = ${ipHash}`

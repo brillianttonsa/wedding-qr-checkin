@@ -4,7 +4,6 @@ import { Check, LogOut, RefreshCw, Search, ShieldCheck } from 'lucide-react'
 
 interface RemoteGuard {
   id: number
-  username: string
   role: 'ADMIN' | 'GUARD'
 }
 
@@ -58,10 +57,10 @@ async function remoteRequest<T>(path: string, init?: RequestInit): Promise<T> {
 
 const remoteApi = {
   session: () => remoteRequest<{ guard: RemoteGuard }>('/api/guard/session'),
-  login: (username: string, password: string) =>
+  login: (pin: string) =>
     remoteRequest<{ guard: RemoteGuard }>('/api/guard/login', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ pin }),
     }),
   logout: () => remoteRequest<{ status: string }>('/api/guard/logout', { method: 'POST' }),
   guests: (search: string) => {
@@ -77,8 +76,7 @@ const remoteApi = {
 
 export function RemoteGuardPage() {
   const queryClient = useQueryClient()
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
+  const [pin, setPin] = useState('')
   const [search, setSearch] = useState('')
   const [searchText, setSearchText] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'waiting' | 'entered'>('all')
@@ -98,9 +96,9 @@ export function RemoteGuardPage() {
   })
 
   const login = useMutation({
-    mutationFn: () => remoteApi.login(username.trim(), password),
+    mutationFn: () => remoteApi.login(pin.trim()),
     onSuccess: async () => {
-      setPassword('')
+      setPin('')
       setNotice('')
       await queryClient.invalidateQueries({ queryKey: ['remote-guard-session'] })
     },
@@ -151,16 +149,14 @@ export function RemoteGuardPage() {
           <div className="remote-guard-brand"><span className="remote-guard-mark"><ShieldCheck size={23} /></span><span><strong>Gather</strong><small>REMOTE EVENT CHECK-IN</small></span></div>
           <span className="eyebrow">SECURE GUARD ACCESS</span>
           <h1>Guest check-in</h1>
-          <p>Sign in, find a guest by name, and confirm their arrival.</p>
+          <p>Enter the shared guard PIN, then find a guest by name to confirm their arrival.</p>
           {setupError ? <div className="remote-guard-error" role="alert">{sessionError.message}</div> : null}
           <form className="remote-guard-form" onSubmit={submitLogin}>
-            <label htmlFor="remote-username">Username</label>
-            <input id="remote-username" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required />
-            <label htmlFor="remote-password">Password</label>
-            <input id="remote-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+            <label htmlFor="remote-pin">Guard PIN</label>
+            <input id="remote-pin" type="password" inputMode="numeric" pattern="[0-9]{6,12}" minLength={6} maxLength={12} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value)} required />
             {login.error ? <div className="remote-guard-error" role="alert">{login.error.message}</div> : null}
             <button className="button button-primary remote-guard-submit" type="submit" disabled={login.isPending}>
-              {login.isPending ? 'Signing in…' : 'Sign in'}
+              {login.isPending ? 'Checking PIN…' : 'Continue'}
             </button>
           </form>
         </section>
@@ -177,7 +173,7 @@ export function RemoteGuardPage() {
     <main className="remote-guard-page">
       <header className="remote-guard-header">
         <div className="remote-guard-brand"><span className="remote-guard-mark"><ShieldCheck size={23} /></span><span><strong>Gather</strong><small>REMOTE EVENT CHECK-IN</small></span></div>
-        <div className="remote-guard-account"><span>{guard.role === 'ADMIN' ? 'Administrator' : 'Guard'} · <strong>{guard.username}</strong></span><button className="button button-secondary" type="button" onClick={() => logout.mutate()} disabled={logout.isPending}><LogOut size={16} /> Sign out</button></div>
+        <div className="remote-guard-account"><span>Shared guard access</span><button className="button button-secondary" type="button" onClick={() => logout.mutate()} disabled={logout.isPending}><LogOut size={16} /> Sign out</button></div>
       </header>
 
       <section className="remote-guard-content">
