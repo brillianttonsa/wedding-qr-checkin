@@ -1,0 +1,9 @@
+{
+  "rewrites": [
+    { "source": "/guard", "destination": "/" },
+    { "source": "/login", "destination": "/" },
+    { "source": "/admin", "destination": "/" },
+    { "source": "/scanner", "destination": "/" },
+    { "source": "/check-in", "destination": "/" }
+  ]
+}

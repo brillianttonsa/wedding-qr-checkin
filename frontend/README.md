@@ -31,7 +31,7 @@ The scanner uses `@zxing/browser`. Camera access works on `localhost` for develo
 The remote guard page uses Vercel serverless functions under `api/` to authenticate guards and read/update a separate Neon database. The Neon connection string and cookie-signing secret are server-only variables; never rename them with a `VITE_` prefix or put them in browser code.
 
 1. In Neon, open the SQL Editor and run [`neon/schema.sql`](./neon/schema.sql).
-2. In Vercel, import this repository and set **Root Directory** to `frontend`. Use the Vite preset, `npm run build`, and `dist` as the output directory. The `api/guard/` functions deploy with the frontend; the NestJS backend is not deployed by this setup.
+2. In Vercel, import this repository and set **Root Directory** to `frontend`. Use the Vite preset, `npm run build`, and `dist` as the output directory. The `api/guard/` functions deploy with the frontend; `vercel.json` rewrites the client-side app routes to the Vite entry page. The NestJS backend is not deployed by this setup.
 3. Configure these Vercel environment variables for the Production environment:
    - `NEON_DATABASE_URL` — Neon pooled PostgreSQL connection string.
    - `GUARD_SESSION_SECRET` — at least 32 random bytes. Generate one locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`.
