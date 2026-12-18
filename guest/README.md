@@ -4,7 +4,7 @@ This is the separate public React app for searching the Neon guest roster and co
 
 ## PIN access
 
-There are two shared PINs: `GUEST_M_PIN` grants access only to male (`M`) guests, and `GUEST_F_PIN` grants access only to female (`F`) guests. Use different 6–12 digit values. The server enforces the gender restriction for both guest searches and check-ins; it is not just a page filter. The PIN stays in memory while the page is open, so refreshing the page requires signing in again.
+There are two shared PINs: `GUEST_M_PIN` grants access only to male (`M`) guests, and `GUEST_F_PIN` grants access only to female (`F`) guests. Use different 6–12 digit values. The server enforces the gender restriction for guest searches, statistics, and check-ins; it is not just a page filter. After signing in, guards see the total, checked-in, and remaining counts for their permitted gender. The PIN stays in memory while the page is open, so refreshing the page requires signing in again.
 
 The React app never connects to Neon directly. Its Vercel API functions use server-only environment variables; never prefix these with `VITE_`.
 
@@ -34,8 +34,9 @@ The React app never connects to Neon directly. Its Vercel API functions use serv
 2. Set **Root Directory** to `guest`.
 3. Select the Vite preset, build command `npm run build`, and output directory `dist`.
 4. Add `NEON_DATABASE_URL`, `GUEST_M_PIN`, and `GUEST_F_PIN` under the project's Production environment variables and deploy.
-5. Open `/api/health` on the deployed domain. It should return `{"status":"ok","neonConfigured":true,"pinsConfigured":true}`. This checks the function runtime and required configuration without querying guest data.
-6. Open the domain root, enter the M or F PIN, then search and check in guests from that gender's list.
+5. Open `/api/health` on the deployed domain. It should return `{"status":"ok","neonConfigured":true,"pinsConfigured":true}`. This checks the function runtime and required configuration without querying guest data. If it returns 404, confirm the Vercel project uses `guest` as its Root Directory and that this domain is assigned to that project.
+6. If you change Vercel environment variables, redeploy so the new deployment receives them.
+7. Open the domain root, enter the M or F PIN, then search and check in guests from that gender's list.
 
 If `/api/health` reports either configuration as false, add the missing Vercel environment variable and redeploy. If health itself returns a Vercel function error, the issue is the Vercel function deployment/runtime.
 

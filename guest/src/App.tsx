@@ -14,6 +14,12 @@ interface CheckInResponse {
   guest: Guest
 }
 
+interface GuestStats {
+  total: number
+  checkedIn: number
+  waiting: number
+}
+
 type Gender = 'M' | 'F'
 
 function isGender(value: unknown): value is Gender {
@@ -35,6 +41,25 @@ function isGuest(value: unknown): value is Guest {
     typeof value.checkedIn === 'boolean' &&
     'checkedInAt' in value &&
     (typeof value.checkedInAt === 'string' || value.checkedInAt === null)
+  )
+}
+
+function isGuestStats(value: unknown): value is GuestStats {
+  if (typeof value !== 'object' || value === null) return false
+  return (
+    'total' in value &&
+    typeof value.total === 'number' &&
+    Number.isInteger(value.total) &&
+    value.total >= 0 &&
+    'checkedIn' in value &&
+    typeof value.checkedIn === 'number' &&
+    Number.isInteger(value.checkedIn) &&
+    value.checkedIn >= 0 &&
+    'waiting' in value &&
+    typeof value.waiting === 'number' &&
+    Number.isInteger(value.waiting) &&
+    value.waiting >= 0 &&
+    value.total === value.checkedIn + value.waiting
   )
 }
 
@@ -64,6 +89,7 @@ export default function App() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'waiting' | 'entered'>('all')
   const [guests, setGuests] = useState<Guest[]>([])
+  const [stats, setStats] = useState<GuestStats | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshKey, setRefreshKey] = useState(0)
   const [checkingInId, setCheckingInId] = useState<number | null>(null)
@@ -76,6 +102,7 @@ export default function App() {
     async function loadGuests() {
       if (!gender || !accessPin) {
         setGuests([])
+        setStats(null)
         setLoading(false)
         return
       }
@@ -94,13 +121,17 @@ export default function App() {
           body === null ||
           !('guests' in body) ||
           !Array.isArray(body.guests) ||
-          !body.guests.every(isGuest)
+          !body.guests.every(isGuest) ||
+          !('stats' in body) ||
+          !isGuestStats(body.stats)
         ) {
           throw new Error('The guest service returned an invalid response.')
         }
         setGuests(body.guests)
+        setStats(body.stats)
       } catch (requestError) {
         if (!controller.signal.aborted) {
+          setStats(null)
           setError(requestError instanceof Error ? requestError.message : 'Unable to load guests.')
         }
       } finally {
@@ -147,6 +178,7 @@ export default function App() {
     setGender(null)
     setAccessPin('')
     setGuests([])
+    setStats(null)
     setSearch('')
     setSearchInput('')
     setNotice('')
@@ -195,6 +227,7 @@ export default function App() {
           ? `${result.guest.fullName} has been checked in.`
           : `${result.guest.fullName} was already checked in.`,
       )
+      setRefreshKey((current) => current + 1)
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Unable to check in guest.')
     } finally {
@@ -262,6 +295,25 @@ export default function App() {
         <div className="public-warning" role="note">
           This PIN can only view and check in {gender === 'M' ? 'male' : 'female'} guests.
         </div>
+
+        {stats ? (
+          <section className="stats-grid" aria-label="Guest statistics">
+            <article className="stat-card">
+              <span>Total {gender === 'M' ? 'men' : 'women'}</span>
+              <strong>{stats.total}</strong>
+            </article>
+            <article className="stat-card">
+              <span>Checked in</span>
+              <strong>{stats.checkedIn}</strong>
+            </article>
+            <article className="stat-card">
+              <span>Remaining</span>
+              <strong>{stats.waiting}</strong>
+            </article>
+          </section>
+        ) : loading ? (
+          <div className="stats-loading" role="status">Loading guest statistics…</div>
+        ) : null}
 
         <form className="search-panel" onSubmit={submitSearch}>
           <label htmlFor="guest-search">Guest name</label>

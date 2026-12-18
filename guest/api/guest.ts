@@ -9,8 +9,9 @@ export async function GET(request: Request): Promise<Response> {
     if (search.length > 160) throw new ApiError(400, 'Search text is too long.')
 
     const sql = getDatabase()
-    const guests = search
-      ? await sql`
+    const [guests, stats] = await Promise.all([
+      search
+        ? sql`
           SELECT id, full_name AS "fullName", gender, who,
             checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
           FROM remote_guests
@@ -18,16 +19,24 @@ export async function GET(request: Request): Promise<Response> {
           ORDER BY lower(full_name), id
           LIMIT 1000
         `
-      : await sql`
+        : sql`
           SELECT id, full_name AS "fullName", gender, who,
             checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
           FROM remote_guests
           WHERE gender = ${gender}
           ORDER BY lower(full_name), id
           LIMIT 1000
-        `
+        `,
+      sql`
+        SELECT COUNT(*)::int AS total,
+          COUNT(*) FILTER (WHERE checked_in)::int AS "checkedIn",
+          COUNT(*) FILTER (WHERE NOT checked_in)::int AS waiting
+        FROM remote_guests
+        WHERE gender = ${gender}
+      `,
+    ])
 
-    return jsonResponse({ guests })
+    return jsonResponse({ guests, stats: stats[0] })
   } catch (error) {
     return errorResponse(error)
   }
