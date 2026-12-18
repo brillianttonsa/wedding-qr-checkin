@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { GET as getHealth } from '../api/health.ts'
 import { GET as getGuests, POST as checkInGuest } from '../api/guest.ts'
+import { POST as login } from '../api/auth.ts'
 
 type ApiHandler = (request: Request) => Promise<Response> | Response
 
@@ -39,6 +40,8 @@ export function guestDevApi(): Plugin {
         let handler: ApiHandler | undefined
         if (url.pathname === '/api/health' && request.method === 'GET') {
           handler = getHealth
+        } else if (url.pathname === '/api/auth' && request.method === 'POST') {
+          handler = login
         } else if (url.pathname === '/api/guest' && request.method === 'GET') {
           handler = getGuests
         } else if (url.pathname === '/api/guest' && request.method === 'POST') {
@@ -52,14 +55,15 @@ export function guestDevApi(): Plugin {
 
         void (async () => {
           const body =
-            request.method === 'GET'
-              ? undefined
-              : (await readBody(request)).toString('utf8')
+            request.method === 'POST' ? (await readBody(request)).toString('utf8') : undefined
+          const headers = new Headers({
+            'Content-Type': request.headers['content-type']?.toString() ?? 'application/json',
+          })
+          const guestPin = request.headers['x-guest-pin']
+          if (typeof guestPin === 'string') headers.set('X-Guest-Pin', guestPin)
           const webRequest = new Request(url, {
             method: request.method,
-            headers: {
-              'Content-Type': request.headers['content-type'] ?? 'application/json',
-            },
+            headers,
             body,
           })
           await sendResponse(await handler(webRequest), response)

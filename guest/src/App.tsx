@@ -14,6 +14,12 @@ interface CheckInResponse {
   guest: Guest
 }
 
+type Gender = 'M' | 'F'
+
+function isGender(value: unknown): value is Gender {
+  return value === 'M' || value === 'F'
+}
+
 function isGuest(value: unknown): value is Guest {
   if (typeof value !== 'object' || value === null) return false
   return (
@@ -49,6 +55,11 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 export default function App() {
+  const [gender, setGender] = useState<Gender | null>(null)
+  const [authPending, setAuthPending] = useState(false)
+  const [pin, setPin] = useState('')
+  const [accessPin, setAccessPin] = useState('')
+  const [authError, setAuthError] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'waiting' | 'entered'>('all')
@@ -63,11 +74,19 @@ export default function App() {
     const controller = new AbortController()
 
     async function loadGuests() {
+      if (!gender || !accessPin) {
+        setGuests([])
+        setLoading(false)
+        return
+      }
       setLoading(true)
       setError('')
       try {
         const query = search ? `?search=${encodeURIComponent(search)}` : ''
-        const response = await fetch(`/api/guest${query}`, { signal: controller.signal })
+        const response = await fetch(`/api/guest${query}`, {
+          headers: { 'X-Guest-Pin': accessPin },
+          signal: controller.signal,
+        })
         const body = await readJson(response)
         if (!response.ok) throw new Error(getErrorMessage(body, response.status))
         if (
@@ -91,9 +110,50 @@ export default function App() {
 
     void loadGuests()
     return () => controller.abort()
-  }, [search, refreshKey])
+  }, [accessPin, gender, search, refreshKey])
 
-  async function submitSearch(event: FormEvent<HTMLFormElement>) {
+  async function submitPin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setAuthPending(true)
+    setAuthError('')
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ pin }),
+      })
+      const body: unknown = await readJson(response)
+      if (!response.ok) throw new Error(getErrorMessage(body, response.status))
+      if (
+        typeof body !== 'object' ||
+        body === null ||
+        !('gender' in body) ||
+        !isGender(body.gender)
+      ) {
+        throw new Error('The access service returned an invalid response.')
+      }
+      setGender(body.gender)
+      setAccessPin(pin)
+      setPin('')
+    } catch (requestError) {
+      setAuthError(requestError instanceof Error ? requestError.message : 'Unable to verify PIN.')
+    } finally {
+      setAuthPending(false)
+    }
+  }
+
+  function logout() {
+    setGender(null)
+    setAccessPin('')
+    setGuests([])
+    setSearch('')
+    setSearchInput('')
+    setNotice('')
+    setAuthError('')
+  }
+
+  function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setNotice('')
     setSearch(searchInput.trim())
@@ -106,7 +166,11 @@ export default function App() {
     try {
       const response = await fetch('/api/guest', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Guest-Pin': accessPin,
+        },
         body: JSON.stringify({ id: guest.id }),
       })
       const body = await readJson(response)
@@ -142,6 +206,38 @@ export default function App() {
     statusFilter === 'all' || (statusFilter === 'entered' ? guest.checkedIn : !guest.checkedIn),
   )
 
+  if (!gender) {
+    return (
+      <main className="page">
+        <section className="login-card">
+          <div className="brand-mark" aria-hidden="true">G</div>
+          <span className="eyebrow">GUEST ADMISSION</span>
+          <h1>Enter your PIN</h1>
+          <p>Use the M PIN for male guests or the F PIN for female guests.</p>
+          {authError ? <div className="error" role="alert">{authError}</div> : null}
+          <form className="login-form" onSubmit={submitPin}>
+            <label htmlFor="guest-pin">Guard PIN</label>
+            <input
+              id="guest-pin"
+              type="password"
+              inputMode="numeric"
+              pattern="[0-9]{6,12}"
+              minLength={6}
+              maxLength={12}
+              autoComplete="current-password"
+              value={pin}
+              onChange={(event) => setPin(event.target.value)}
+              required
+            />
+            <button type="submit" className="primary-button" disabled={authPending}>
+              {authPending ? 'Checking PIN…' : 'Continue'}
+            </button>
+          </form>
+        </section>
+      </main>
+    )
+  }
+
   return (
     <main className="page">
       <header className="topbar">
@@ -150,18 +246,21 @@ export default function App() {
           <strong>Gather</strong>
           <span>GUEST ADMISSION</span>
         </div>
-        <span className="public-label">Public check-in</span>
+        <span className="access-label">{gender === 'M' ? 'M-only access' : 'F-only access'}</span>
+        <button type="button" className="secondary-button logout-button" onClick={logout}>
+          Sign out
+        </button>
       </header>
 
       <section className="content">
         <div className="intro">
           <span className="eyebrow">WELCOME</span>
-          <h1>Check in a guest</h1>
+          <h1>Check in a {gender === 'M' ? 'male' : 'female'} guest</h1>
           <p>Search the guest list, confirm the person, then mark their arrival.</p>
         </div>
 
         <div className="public-warning" role="note">
-          Anyone with this page link can view guest details and mark arrivals.
+          This PIN can only view and check in {gender === 'M' ? 'male' : 'female'} guests.
         </div>
 
         <form className="search-panel" onSubmit={submitSearch}>

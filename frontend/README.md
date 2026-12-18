@@ -28,7 +28,7 @@ The scanner uses `@zxing/browser`. Camera access works on `localhost` for develo
 
 ## Remote guest check-in
 
-The Neon guest search/check-in app is isolated in the repository-root [`guest/`](../guest/README.md) folder and should be deployed as its own Vercel project with **Root Directory** set to `guest`. This keeps its Vercel functions and Neon access separate from the local admin/scanner frontend.
+The Neon guest search/check-in app is isolated in the repository-root [`guest/`](../guest/README.md) folder and should be deployed as its own Vercel project with **Root Directory** set to `guest`. It uses separate M and F PINs, and each PIN can access only its matching gender. This keeps its Vercel functions and Neon access separate from the local admin/scanner frontend.
 
 ### Optional manual sync into local PostgreSQL
 

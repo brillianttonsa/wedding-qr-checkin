@@ -1,8 +1,10 @@
 import { ApiError, errorResponse, jsonResponse } from '../server/http.ts'
+import { requireGuestGender } from '../server/auth.ts'
 import { getDatabase } from '../server/database.ts'
 
 export async function GET(request: Request): Promise<Response> {
   try {
+    const gender = requireGuestGender(request)
     const search = new URL(request.url).searchParams.get('search')?.trim() ?? ''
     if (search.length > 160) throw new ApiError(400, 'Search text is too long.')
 
@@ -12,7 +14,7 @@ export async function GET(request: Request): Promise<Response> {
           SELECT id, full_name AS "fullName", gender, who,
             checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
           FROM remote_guests
-          WHERE full_name ILIKE ${`%${search}%`}
+          WHERE gender = ${gender} AND full_name ILIKE ${`%${search}%`}
           ORDER BY lower(full_name), id
           LIMIT 1000
         `
@@ -20,6 +22,7 @@ export async function GET(request: Request): Promise<Response> {
           SELECT id, full_name AS "fullName", gender, who,
             checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
           FROM remote_guests
+          WHERE gender = ${gender}
           ORDER BY lower(full_name), id
           LIMIT 1000
         `
@@ -32,6 +35,7 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
+    const gender = requireGuestGender(request)
     const body: unknown = await request.json().catch(() => null)
     if (
       typeof body !== 'object' ||
@@ -48,7 +52,7 @@ export async function POST(request: Request): Promise<Response> {
     const updated = await sql`
       UPDATE remote_guests
       SET checked_in = TRUE, checked_in_at = now()
-      WHERE id = ${body.id} AND checked_in = FALSE
+      WHERE id = ${body.id} AND gender = ${gender} AND checked_in = FALSE
       RETURNING id, full_name AS "fullName", gender, who,
         checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
     `
@@ -60,7 +64,7 @@ export async function POST(request: Request): Promise<Response> {
       SELECT id, full_name AS "fullName", gender, who,
         checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
       FROM remote_guests
-      WHERE id = ${body.id}
+      WHERE id = ${body.id} AND gender = ${gender}
       LIMIT 1
     `
     if (!existing.length) throw new ApiError(404, 'Guest not found.')

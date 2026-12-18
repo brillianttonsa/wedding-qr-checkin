@@ -9,8 +9,10 @@ export class ApiError extends Error {
   }
 }
 
-export function jsonResponse(body: unknown, status = 200): Response {
-  return Response.json(body, { status, headers: noStoreHeaders })
+export function jsonResponse(body: unknown, status = 200, extraHeaders: HeadersInit = {}): Response {
+  const headers = new Headers(noStoreHeaders)
+  new Headers(extraHeaders).forEach((value, name) => headers.set(name, value))
+  return Response.json(body, { status, headers })
 }
 
 export function errorResponse(error: unknown): Response {
