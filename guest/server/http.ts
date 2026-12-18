@@ -11,8 +11,9 @@ export class ApiError extends Error {
 
 export function jsonResponse(body: unknown, status = 200, extraHeaders: HeadersInit = {}): Response {
   const headers = new Headers(noStoreHeaders)
+  headers.set('Content-Type', 'application/json; charset=utf-8')
   new Headers(extraHeaders).forEach((value, name) => headers.set(name, value))
-  return Response.json(body, { status, headers })
+  return new Response(JSON.stringify(body), { status, headers })
 }
 
 export function errorResponse(error: unknown): Response {
