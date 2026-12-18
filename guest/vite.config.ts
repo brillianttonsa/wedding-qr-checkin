@@ -4,7 +4,7 @@ import { guestDevApi } from './server/dev-api.ts'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  for (const key of ['NEON_DATABASE_URL', 'GUEST_M_PIN', 'GUEST_F_PIN'] as const) {
+  for (const key of ['NEON_DATABASE_URL'] as const) {
     if (!process.env[key] && env[key]) process.env[key] = env[key]
   }
 

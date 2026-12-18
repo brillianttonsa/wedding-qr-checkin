@@ -14,17 +14,15 @@ interface CheckInResponse {
   guest: Guest
 }
 
-interface GuestStats {
+interface GenderStats {
   total: number
   checkedIn: number
   waiting: number
 }
 
 type Gender = 'M' | 'F'
-
-function isGender(value: unknown): value is Gender {
-  return value === 'M' || value === 'F'
-}
+type GenderFilter = 'all' | Gender
+type GuestStats = Record<Gender, GenderStats>
 
 function isGuest(value: unknown): value is Guest {
   if (typeof value !== 'object' || value === null) return false
@@ -44,7 +42,7 @@ function isGuest(value: unknown): value is Guest {
   )
 }
 
-function isGuestStats(value: unknown): value is GuestStats {
+function isGenderStats(value: unknown): value is GenderStats {
   if (typeof value !== 'object' || value === null) return false
   return (
     'total' in value &&
@@ -61,6 +59,18 @@ function isGuestStats(value: unknown): value is GuestStats {
     value.waiting >= 0 &&
     value.total === value.checkedIn + value.waiting
   )
+}
+
+function isGuestStats(value: unknown): value is GuestStats {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('M' in value) ||
+    !('F' in value)
+  ) {
+    return false
+  }
+  return isGenderStats(value.M) && isGenderStats(value.F)
 }
 
 function getErrorMessage(body: unknown, status: number): string {
@@ -80,13 +90,9 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 export default function App() {
-  const [gender, setGender] = useState<Gender | null>(null)
-  const [authPending, setAuthPending] = useState(false)
-  const [pin, setPin] = useState('')
-  const [accessPin, setAccessPin] = useState('')
-  const [authError, setAuthError] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
+  const [genderFilter, setGenderFilter] = useState<GenderFilter>('all')
   const [statusFilter, setStatusFilter] = useState<'all' | 'waiting' | 'entered'>('all')
   const [guests, setGuests] = useState<Guest[]>([])
   const [stats, setStats] = useState<GuestStats | null>(null)
@@ -100,20 +106,14 @@ export default function App() {
     const controller = new AbortController()
 
     async function loadGuests() {
-      if (!gender || !accessPin) {
-        setGuests([])
-        setStats(null)
-        setLoading(false)
-        return
-      }
       setLoading(true)
       setError('')
       try {
-        const query = search ? `?search=${encodeURIComponent(search)}` : ''
-        const response = await fetch(`/api/guest${query}`, {
-          headers: { 'X-Guest-Pin': accessPin },
-          signal: controller.signal,
-        })
+        const params = new URLSearchParams()
+        if (search) params.set('search', search)
+        if (genderFilter !== 'all') params.set('gender', genderFilter)
+        const query = params.size ? `?${params.toString()}` : ''
+        const response = await fetch(`/api/guest${query}`, { signal: controller.signal })
         const body = await readJson(response)
         if (!response.ok) throw new Error(getErrorMessage(body, response.status))
         if (
@@ -141,49 +141,7 @@ export default function App() {
 
     void loadGuests()
     return () => controller.abort()
-  }, [accessPin, gender, search, refreshKey])
-
-  async function submitPin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setAuthPending(true)
-    setAuthError('')
-    try {
-      const response = await fetch('/api/auth', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ pin }),
-      })
-      const body: unknown = await readJson(response)
-      if (!response.ok) throw new Error(getErrorMessage(body, response.status))
-      if (
-        typeof body !== 'object' ||
-        body === null ||
-        !('gender' in body) ||
-        !isGender(body.gender)
-      ) {
-        throw new Error('The access service returned an invalid response.')
-      }
-      setGender(body.gender)
-      setAccessPin(pin)
-      setPin('')
-    } catch (requestError) {
-      setAuthError(requestError instanceof Error ? requestError.message : 'Unable to verify PIN.')
-    } finally {
-      setAuthPending(false)
-    }
-  }
-
-  function logout() {
-    setGender(null)
-    setAccessPin('')
-    setGuests([])
-    setStats(null)
-    setSearch('')
-    setSearchInput('')
-    setNotice('')
-    setAuthError('')
-  }
+  }, [genderFilter, search, refreshKey])
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -201,7 +159,6 @@ export default function App() {
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
-          'X-Guest-Pin': accessPin,
         },
         body: JSON.stringify({ id: guest.id }),
       })
@@ -239,38 +196,6 @@ export default function App() {
     statusFilter === 'all' || (statusFilter === 'entered' ? guest.checkedIn : !guest.checkedIn),
   )
 
-  if (!gender) {
-    return (
-      <main className="page">
-        <section className="login-card">
-          <div className="brand-mark" aria-hidden="true">G</div>
-          <span className="eyebrow">GUEST ADMISSION</span>
-          <h1>Enter your PIN</h1>
-          <p>Use the M PIN for male guests or the F PIN for female guests.</p>
-          {authError ? <div className="error" role="alert">{authError}</div> : null}
-          <form className="login-form" onSubmit={submitPin}>
-            <label htmlFor="guest-pin">Guard PIN</label>
-            <input
-              id="guest-pin"
-              type="password"
-              inputMode="numeric"
-              pattern="[0-9]{6,12}"
-              minLength={6}
-              maxLength={12}
-              autoComplete="current-password"
-              value={pin}
-              onChange={(event) => setPin(event.target.value)}
-              required
-            />
-            <button type="submit" className="primary-button" disabled={authPending}>
-              {authPending ? 'Checking PIN…' : 'Continue'}
-            </button>
-          </form>
-        </section>
-      </main>
-    )
-  }
-
   return (
     <main className="page">
       <header className="topbar">
@@ -279,37 +204,36 @@ export default function App() {
           <strong>Gather</strong>
           <span>GUEST ADMISSION</span>
         </div>
-        <span className="access-label">{gender === 'M' ? 'M-only access' : 'F-only access'}</span>
-        <button type="button" className="secondary-button logout-button" onClick={logout}>
-          Sign out
-        </button>
       </header>
 
       <section className="content">
         <div className="intro">
           <span className="eyebrow">WELCOME</span>
-          <h1>Check in a {gender === 'M' ? 'male' : 'female'} guest</h1>
+          <h1>Guest check-in</h1>
           <p>Search the guest list, confirm the person, then mark their arrival.</p>
-        </div>
-
-        <div className="public-warning" role="note">
-          This PIN can only view and check in {gender === 'M' ? 'male' : 'female'} guests.
         </div>
 
         {stats ? (
           <section className="stats-grid" aria-label="Guest statistics">
-            <article className="stat-card">
-              <span>Total {gender === 'M' ? 'men' : 'women'}</span>
-              <strong>{stats.total}</strong>
-            </article>
-            <article className="stat-card">
-              <span>Checked in</span>
-              <strong>{stats.checkedIn}</strong>
-            </article>
-            <article className="stat-card">
-              <span>Remaining</span>
-              <strong>{stats.waiting}</strong>
-            </article>
+            {(['M', 'F'] as const).map((gender) => (
+              <article className="gender-stat-card" key={gender}>
+                <h2>{gender === 'M' ? 'Men' : 'Women'}</h2>
+                <div className="gender-stat-values">
+                  <div className="gender-stat-value">
+                    <span>Total</span>
+                    <strong>{stats[gender].total}</strong>
+                  </div>
+                  <div className="gender-stat-value">
+                    <span>Checked in</span>
+                    <strong>{stats[gender].checkedIn}</strong>
+                  </div>
+                  <div className="gender-stat-value">
+                    <span>Remaining</span>
+                    <strong>{stats[gender].waiting}</strong>
+                  </div>
+                </div>
+              </article>
+            ))}
           </section>
         ) : loading ? (
           <div className="stats-loading" role="status">Loading guest statistics…</div>
@@ -342,17 +266,30 @@ export default function App() {
             <h2>Guest list</h2>
             <span>{visibleGuests.length} shown</span>
           </div>
-          <label className="filter-label">
-            <span className="sr-only">Filter guests</span>
-            <select
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}
-            >
-              <option value="all">All guests</option>
-              <option value="waiting">Not checked in</option>
-              <option value="entered">Checked in</option>
-            </select>
-          </label>
+          <div className="list-filters">
+            <label className="filter-label">
+              <span className="sr-only">Filter by gender</span>
+              <select
+                value={genderFilter}
+                onChange={(event) => setGenderFilter(event.target.value as GenderFilter)}
+              >
+                <option value="all">All genders</option>
+                <option value="M">Men</option>
+                <option value="F">Women</option>
+              </select>
+            </label>
+            <label className="filter-label">
+              <span className="sr-only">Filter by check-in status</span>
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}
+              >
+                <option value="all">All guests</option>
+                <option value="waiting">Not checked in</option>
+                <option value="entered">Checked in</option>
+              </select>
+            </label>
+          </div>
         </div>
 
         {notice ? <div className="notice" role="status">{notice}</div> : null}

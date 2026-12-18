@@ -1,17 +1,21 @@
 import { ApiError, errorResponse, jsonResponse } from '../server/http.ts'
-import { requireGuestGender } from '../server/auth.ts'
 import { getDatabase } from '../server/database.ts'
 
 export async function GET(request: Request): Promise<Response> {
   try {
-    const gender = requireGuestGender(request)
-    const search = new URL(request.url).searchParams.get('search')?.trim() ?? ''
+    const params = new URL(request.url).searchParams
+    const search = params.get('search')?.trim() ?? ''
+    const genderParam = params.get('gender')
     if (search.length > 160) throw new ApiError(400, 'Search text is too long.')
+    if (genderParam !== null && genderParam !== 'M' && genderParam !== 'F') {
+      throw new ApiError(400, 'Gender must be M or F.')
+    }
 
     const sql = getDatabase()
-    const [guests, stats] = await Promise.all([
-      search
-        ? sql`
+    const gender = genderParam ?? undefined
+    const getGuests = () => {
+      if (gender && search) {
+        return sql`
           SELECT id, full_name AS "fullName", gender, who,
             checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
           FROM remote_guests
@@ -19,24 +23,61 @@ export async function GET(request: Request): Promise<Response> {
           ORDER BY lower(full_name), id
           LIMIT 1000
         `
-        : sql`
+      }
+      if (gender) {
+        return sql`
           SELECT id, full_name AS "fullName", gender, who,
             checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
           FROM remote_guests
           WHERE gender = ${gender}
           ORDER BY lower(full_name), id
           LIMIT 1000
-        `,
+        `
+      }
+      if (search) {
+        return sql`
+          SELECT id, full_name AS "fullName", gender, who,
+            checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
+          FROM remote_guests
+          WHERE full_name ILIKE ${`%${search}%`}
+          ORDER BY lower(full_name), id
+          LIMIT 1000
+        `
+      }
+      return sql`
+        SELECT id, full_name AS "fullName", gender, who,
+          checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
+        FROM remote_guests
+        ORDER BY lower(full_name), id
+        LIMIT 1000
+      `
+    }
+    const [guests, statsRows] = await Promise.all([
+      getGuests(),
       sql`
-        SELECT COUNT(*)::int AS total,
+        SELECT gender, COUNT(*)::int AS total,
           COUNT(*) FILTER (WHERE checked_in)::int AS "checkedIn",
           COUNT(*) FILTER (WHERE NOT checked_in)::int AS waiting
         FROM remote_guests
-        WHERE gender = ${gender}
+        GROUP BY gender
       `,
     ])
 
-    return jsonResponse({ guests, stats: stats[0] })
+    const stats = {
+      M: { total: 0, checkedIn: 0, waiting: 0 },
+      F: { total: 0, checkedIn: 0, waiting: 0 },
+    }
+    for (const row of statsRows) {
+      const rowGender: unknown = row.gender
+      if (rowGender === 'M' || rowGender === 'F') {
+        stats[rowGender] = {
+          total: Number(row.total),
+          checkedIn: Number(row.checkedIn),
+          waiting: Number(row.waiting),
+        }
+      }
+    }
+    return jsonResponse({ guests, stats })
   } catch (error) {
     return errorResponse(error)
   }
@@ -44,7 +85,6 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const gender = requireGuestGender(request)
     const body: unknown = await request.json().catch(() => null)
     if (
       typeof body !== 'object' ||
@@ -61,7 +101,7 @@ export async function POST(request: Request): Promise<Response> {
     const updated = await sql`
       UPDATE remote_guests
       SET checked_in = TRUE, checked_in_at = now()
-      WHERE id = ${body.id} AND gender = ${gender} AND checked_in = FALSE
+      WHERE id = ${body.id} AND checked_in = FALSE
       RETURNING id, full_name AS "fullName", gender, who,
         checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
     `
@@ -73,7 +113,7 @@ export async function POST(request: Request): Promise<Response> {
       SELECT id, full_name AS "fullName", gender, who,
         checked_in AS "checkedIn", checked_in_at AS "checkedInAt"
       FROM remote_guests
-      WHERE id = ${body.id} AND gender = ${gender}
+      WHERE id = ${body.id}
       LIMIT 1
     `
     if (!existing.length) throw new ApiError(404, 'Guest not found.')
