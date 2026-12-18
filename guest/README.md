@@ -18,7 +18,15 @@ The React app never connects to Neon directly. Its Vercel API functions use serv
    node scripts/import-guests-to-neon.mjs .\male-roster.xlsx .\female-roster.xlsx
    ```
 
-   In Git Bash, use `./male-roster.xlsx ./female-roster.xlsx` for the file paths. The importer reads the `Name`, `Gender`, and `Who` columns, inserts new identities, skips duplicates, and does not change remote check-in statuses. Re-running it is safe; existing matching guest rows are skipped, not overwritten. It connects directly to Neon, so the local NestJS server does not need to be running.
+   In Git Bash, use `./male-roster.xlsx ./female-roster.xlsx` for the file paths. The importer reads the `Name`, `Gender`, and `Who` columns, inserts new identities, skips duplicates, and does not change remote check-in statuses. Re-running it is safe; existing matching guest rows are skipped, not overwritten.
+
+   To replace the entire guest roster and reset all check-in statuses, add `--replace`:
+
+   ```powershell
+   node scripts/import-guests-to-neon.mjs .\male-roster.xlsx .\female-roster.xlsx --replace
+   ```
+
+   Replace mode validates that both files contain guests and that their rows have the expected gender, then deletes and imports guest rows in one transaction. Other Neon tables and the schema are preserved. It connects directly to Neon, so the local NestJS server does not need to be running.
 
 ## Deploy as a separate Vercel project
 
